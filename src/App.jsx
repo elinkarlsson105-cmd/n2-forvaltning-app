@@ -142,53 +142,11 @@ const seedState = () => {
   return {
   // FÖRENINGEN = avtalsparten. Styrelse, e-postadress för rapportutskick,
   // timpriser och avtalsnivå hör hit. En förening har en eller flera fastigheter.
-  organizations: [
-    {
-      id: orgA,
-      name: "BRF Kvarnen",
-      orgnr: "",
-      email: "",
-      kontaktperson: "",
-      avtalsniva: "Standard",
-      notes: "",
-      contacts: [],
-      rates: { FA: 0, TEK: 0, BIL: 0 },
-    },
-    {
-      id: orgB,
-      name: "BRF Ekbacken",
-      orgnr: "",
-      email: "",
-      kontaktperson: "",
-      avtalsniva: "Standard",
-      notes: "",
-      contacts: [],
-      rates: { FA: 0, TEK: 0, BIL: 0 },
-    },
-  ],
+  organizations: [],
   // FASTIGHETEN = byggnaden. Atemp, mätvärden och driftdata hör hit, eftersom
   // det är den nivån nyckeltalen faktiskt beräknas på. Föreningsvyn summerar
   // fastigheterna — den lagrar ingenting eget.
-  properties: [
-    {
-      id: uid(),
-      orgId: orgA,
-      name: "Kvarngatan 4",
-      address: "Kvarngatan 4, 112 20 Stockholm",
-      notes: "",
-      contacts: [],
-      rates: { FA: 0, TEK: 0, BIL: 0 },
-    },
-    {
-      id: uid(),
-      orgId: orgB,
-      name: "Ekbacken 12",
-      address: "Ekbacken 12, 141 41 Huddinge",
-      notes: "",
-      contacts: [],
-      rates: { FA: 0, TEK: 0, BIL: 0 },
-    },
-  ],
+  properties: [],
   tasks: [],
   checklistTemplates: [],
   checklistRuns: [],

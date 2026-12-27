@@ -253,6 +253,11 @@ dialog.signera[open]{position:fixed;inset:0;width:100vw;height:100dvh;max-width:
 .arbetsgang li>a{color:inherit;padding:12px 0}
 .arbetsgang>p{font-size:14px;margin:10px 0 12px}
 .dold{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.stegrad{margin:12px 0}
+.stegrad p{margin:8px 0 0;font-size:15px;line-height:1.4}
+.stegmatare{display:flex;gap:4px}
+.stegmatare i{flex:1;height:6px;border-radius:3px;background:var(--linje,#ddd2bd)}
+.stegmatare i.ok{background:var(--guld-mork)}
 </style>
 </head>
 <body>
@@ -1419,10 +1424,10 @@ dlg.addEventListener("click", e => { if ( e.target.closest("[data-stang]")) dlg.
 
 // ---------- listan ----------
 const kortHtml = b => {
-  const r = rakna(b), gjort = r.alla - r.saknas;
-  return `<a class="kort" href="#b-${esc(b.id)}-${b.status === "klar" ? "avsluta" : "kontroll"}"><h3>${esc(b.u.forening || "Förening saknas")}</h3>
+  const r = rakna(b), gjort = r.alla - r.saknas, steg = arbetsgang(b), gjorda = steg.filter(x => x.ok).length, nasta = steg.find(x => !x.ok);
+  return `<a class="kort" href="#b-${esc(b.id)}-${b.status === "klar" ? "avsluta" : nasta?.till === "kontroll" || (gjort && r.saknas) ? "kontroll" : nasta?.till || "uppgifter"}"><h3>${esc(b.u.forening || "Förening saknas")}</h3>
     <p>${esc([b.u.adress, b.u.lgh && "lgh " + b.u.lgh].filter(Boolean).join(", ") || "Adress saknas")}</p><p class="dampad">${esc(b.u.nr)} · ${esc(b.u.datum)}</p>
-    ${b.status === "klar" ? "" : `<div class="matare"><i style="width:${gjort / r.alla * 100}%"></i></div>`}
+    <div class="stegrad"><div class="stegmatare" aria-hidden="true">${steg.map(x => `<i${x.ok ? ' class="ok"' : ""}></i>`).join("")}</div><p><b>${gjorda} av ${steg.length} steg klara</b>${nasta ? `<br>Nästa: ${esc(nasta.gor)}` : ""}</p></div>
     <div class="rad"><span class="dampad">${b.status === "klar" ? "Klar" : `${gjort} av ${r.alla} punkter`}</span><span>${r.akut ? `<span class="tagg akut">${r.akut} akut</span> ` : ""}${r.anm ? `<span class="tagg anm">${r.anm} anmärkn.</span>` : ""}${b.status === "klar" && !r.akut && !r.anm ? '<span class="tagg ua">Utan anmärkning</span>' : ""}</span></div></a>`;
 };
 let sok = "";
@@ -1430,9 +1435,9 @@ const ritaLista = async () => {
   const alla = (await Lagring.lista()).map(uppdateraMall).sort((a, b) => b.andrad - a.andrad);
   const visa = () => {
     const q = sok.toLowerCase(), t = alla.filter(b => !q || Object.values(b.u).join(" ").toLowerCase().includes(q));
-    const p = t.filter(b => b.status !== "klar"), k = t.filter(b => b.status === "klar");
+    const p = t.filter(b => b.status !== "klar"), klara = t.filter(b => b.status === "klar"), f = klara.filter(b => arbetsgang(b).some(x => !x.ok)), k = klara.filter(b => !f.includes(b));
     $("#listor").innerHTML = !alla.length ? `<div class="tom">Här samlas dina överlåtelsetillsyner. Tryck på knappen ovan för att börja.</div>` : !t.length ? `<div class="tom">Ingen tillsyn matchar sökningen.</div>` :
-      (p.length ? `<section class="grupp"><h2>Pågående</h2><div class="lista">${p.map(kortHtml).join("")}</div></section>` : "") + (k.length ? `<section class="grupp"><h2>Klara</h2><div class="lista">${k.map(kortHtml).join("")}</div></section>` : "");
+      (p.length ? `<section class="grupp"><h2>Pågående</h2><div class="lista">${p.map(kortHtml).join("")}</div></section>` : "") + (f.length ? `<section class="grupp"><h2>Att följa upp</h2><div class="lista">${f.map(kortHtml).join("")}</div></section>` : "") + (k.length ? `<section class="grupp"><h2>Klara</h2><div class="lista">${k.map(kortHtml).join("")}</div></section>` : "");
   };
   vy.innerHTML = `<section class="hero"><div><h1>Överlåtelsetillsyn</h1><p>Gå igenom lägenheten, fotografera på plats och få protokollet klart innan du lämnar.</p><button class="btn guld" id="ny">Ny överlåtelsetillsyn</button></div></section>
     <div class="sida">${alla.length > 3 ? `<label class="f" style="margin-bottom:28px">Sök förening, adress eller namn<input id="sok" type="search" value="${esc(sok)}"></label>` : ""}<div id="listor"></div><p class="metodrad">${metodLank("#metod")}</p></div>`;
@@ -1500,20 +1505,20 @@ let stegOppen = false;
 const arbetsgang = b => {
   const m = b.steg || {}, r = rakna(b), fel = r.anm + r.akut;
   return [
-    { k: "bestalld", n: "Styrelsen har beställt tillsynen", ok: m.bestalld },
-    { k: "begard", n: "Säljaren har fått mejl om tid och underlag", ok: m.begard, till: "uppgifter" },
-    { k: "tid", n: "Säljaren har bekräftat tiden", ok: m.tid },
-    { n: "Lägenheten är kontrollerad", ok: r.alla > 0 && !r.saknas, info: `${r.alla - r.saknas} av ${r.alla} punkter`, till: "kontroll" },
-    ...(r.akut ? [{ n: "Styrelsen är underrättad om akut risk", ok: !!b.underrattad?.trim(), till: "avsluta" }] : []),
-    { n: "Protokollet är underskrivet och markerat som klart", ok: b.status === "klar" && !!b.sign?.kontrollant, till: "avsluta" },
-    { k: "skickat", n: "Protokollet är mejlat till säljaren och styrelsen", ok: m.skickat, till: "avsluta" },
-    { n: "Säljarens svar är antecknat", ok: MOTTAGET.indexOf(b.mottaget) > 0, till: "avsluta" },
-    ...(fel ? [{ k: "foljt", n: `Styrelsen har beslutat om ${fel === 1 ? "anmärkningen" : "anmärkningarna"}`, ok: m.foljt }] : []),
+    { k: "bestalld", n: "Styrelsen har beställt tillsynen", gor: "Invänta styrelsens beställning", ok: m.bestalld },
+    { k: "begard", n: "Säljaren har fått mejl om tid och underlag", gor: "Mejla säljaren om tid och underlag", ok: m.begard, till: "uppgifter" },
+    { k: "tid", n: "Säljaren har bekräftat tiden", gor: "Invänta att säljaren bekräftar tiden", ok: m.tid },
+    { n: "Lägenheten är kontrollerad", gor: "Gör kontrollen i lägenheten", ok: r.alla > 0 && !r.saknas, info: `${r.alla - r.saknas} av ${r.alla} punkter`, till: "kontroll" },
+    ...(r.akut ? [{ n: "Styrelsen är underrättad om akut risk", gor: "Underrätta styrelsen om akut risk", ok: !!b.underrattad?.trim(), till: "avsluta" }] : []),
+    { n: "Protokollet är underskrivet och markerat som klart", gor: "Skriv under och markera som klar", ok: b.status === "klar" && !!b.sign?.kontrollant, till: "avsluta" },
+    { k: "skickat", n: "Protokollet är mejlat till säljaren och styrelsen", gor: "Mejla protokollet till säljaren och styrelsen", ok: m.skickat, till: "avsluta" },
+    { n: "Säljarens svar är antecknat", gor: "Invänta och anteckna säljarens svar", ok: MOTTAGET.indexOf(b.mottaget) > 0, till: "avsluta" },
+    ...(fel ? [{ k: "foljt", n: `Styrelsen har beslutat om ${fel === 1 ? "anmärkningen" : "anmärkningarna"}`, gor: "Invänta styrelsens beslut om åtgärder", ok: m.foljt }] : []),
   ];
 };
 const stegHtml = () => {
   const s = arbetsgang(bes), nasta = s.find(x => !x.ok);
-  return `<details class="arbetsgang"${stegOppen ? " open" : ""}><summary><span><b>Arbetsgång: ${s.filter(x => x.ok).length} av ${s.length} klara</b><small>${nasta ? "Nästa: " + esc(nasta.n) : "Allt är klart"}</small></span></summary><ul>${s.map(x => {
+  return `<details class="arbetsgang"${stegOppen ? " open" : ""}><summary><span><b>Arbetsgång: ${s.filter(x => x.ok).length} av ${s.length} klara</b><small>${nasta ? "Nästa: " + esc(nasta.gor) : "Allt är klart"}</small></span></summary><ul>${s.map(x => {
     const lank = x.till && !x.ok ? `<a href="#b-${bes.id}-${x.till}">Öppna</a>` : "";
     return `<li class="${x.ok ? "ok" : ""}">${x.k ? `<label><input type="checkbox" data-steg="${x.k}"${x.ok ? " checked" : ""}><span>${esc(x.n)}${typeof x.ok === "string" ? `<small>${esc(x.ok)}</small>` : ""}</span></label>` : `<div><i aria-hidden="true">${x.ok ? "✓" : ""}</i><span>${esc(x.n)}${x.ok ? '<span class="dold"> (klart)</span>' : ""}${x.info && !x.ok ? `<small>${esc(x.info)}</small>` : ""}</span></div>`}${lank}</li>`; }).join("")}</ul><p class="dampad">Rader med ruta kryssar du i själv. De andra bockas av när du är klar med dem i appen. Listan är bara för er på N2.</p></details>`;
 };

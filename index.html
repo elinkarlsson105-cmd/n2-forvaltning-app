@@ -1,31 +1,36 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="sv">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-<title>N2 Förvaltning</title>
-<meta name="description" content="Fastighetsjournal för planering, checklistor, ärenden och debitering." />
-
-<!-- PWA / installable app -->
-<link rel="manifest" href="/manifest.webmanifest" />
-<meta name="theme-color" content="#1C2321" />
-
-<!-- iPhone: gör att "Lägg till på hemskärmen" öppnas som en fristående app -->
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
-<meta name="apple-mobile-web-app-title" content="N2" />
-<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-
-<link rel="icon" type="image/png" href="/favicon.png" />
-
-<!-- Hindrar sidan från att bli bredare än skärmen (fixar zoom-problemet på mobil) -->
-<style>
-  html, body { margin: 0; max-width: 100%; overflow-x: hidden; }
-  #root { max-width: 100%; overflow-x: hidden; }
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N2 Besiktning</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="bilder/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="stil.css">
 </head>
 <body>
-<div id="root"></div>
-<script type="module" src="/src/main.jsx"></script>
+<header>
+  <div class="topp">
+    <a href="#start" aria-label="N2 Besiktning, till listan"><img src="bilder/logga-guld.png" alt="N2" width="109" height="38"></a>
+    <span id="synk" role="status"></span>
+    <nav id="meny" hidden><a href="/">N2-appen</a><button id="ut">Logga ut</button></nav>
+  </div>
+</header>
+<main id="vy"></main>
+<div id="toast" role="status" hidden></div>
+<dialog id="dialog"></dialog>
+<input type="file" id="kamera" accept="image/*" capture="environment" hidden>
+<input type="file" id="bibliotek" accept="image/*" multiple hidden>
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script src="vendor/supabase.js" defer></script>
+<script src="konfig.js" defer></script>
+<script src="mall.js" defer></script>
+<script src="lagring.js" defer></script>
+<script src="pdf.js" defer></script>
+<script src="app.js" defer></script>
 </body>
 </html>

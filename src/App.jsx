@@ -672,6 +672,7 @@ function lockedValues(state, org, report) {
   return {
     ...own(all.find((r) => r.id === report.id) || report),
     datum: todayISO(),
+    rullande: rullande(state, all, org, all.find((r) => r.id === report.id) || report),
     ifjol: y && {
       id: y.id, orgId: y.orgId, month: y.month,
       waterMeters: y.waterMeters || [], elMeters: y.elMeters || [],
@@ -683,12 +684,13 @@ function lockedValues(state, org, report) {
 // Körs vid varje sparning. Rapporter som klarmarkerats innan låsningen fanns låses
 // med läget FÖRE den ändring som just sparas.
 function lockReports(prev, next) {
-  if (!next?.utilityReports?.some((r) => !!r.klar !== !!r.last)) return next;
+  const complete = (r) => (r.klar ? !!r.last?.rullande : !r.last);
+  if (!next?.utilityReports || next.utilityReports.every(complete)) return next;
   const before = new Map((prev?.utilityReports || []).map((r) => [r.id, r]));
   return {
     ...next,
     utilityReports: next.utilityReports.map((r) => {
-      if (!!r.klar === !!r.last) return r;
+      if (complete(r)) return r;
       if (!r.klar) {
         const { last, ...open } = r;
         return open;
@@ -696,7 +698,9 @@ function lockReports(prev, next) {
       const old = before.get(r.id);
       const [base, source] = old?.klar ? [prev, old] : [next, r];
       const org = (base.organizations || []).find((o) => o.id === r.orgId);
-      return org ? { ...r, last: lockedValues(base, org, source) } : r;
+      if (!org) return r;
+      // Låst innan månadsjämförelsen fanns: behåll siffrorna, lägg bara till den.
+      return { ...r, last: { ...lockedValues(base, org, source), ...r.last } };
     }),
   };
 }
@@ -823,7 +827,7 @@ function dhCauseAnalysis(state, allReports, org, report) {
       );
     } else if (dQw != null && dQw > 10) {
       lines.push(
-        `Förbrukningen har minskat ${fmtNum(Math.abs(dEnergi), 0)} % men Q/W har försämrats — kontrollera att mätvärdena stämmer och att undercentralen fungerar som avsett (minskning i kombination med sämre avkylning är ovanligt).`
+        `Förbrukningen har minskat ${fmtNum(Math.abs(dEnergi), 0)} % men Q/W har försämrats — kontrollera att avläsningen stämmer och att undercentralen fungerar som avsett (minskning i kombination med sämre avkylning är ovanligt).`
       );
     }
   }
@@ -1789,7 +1793,7 @@ function DriftrapportDel({ state, setState, sub, goTo, actor, notify, saving, la
       <section style={{ ...S.ownHero, ...(org ? { paddingBottom: 0 } : {}) }}>
         {org && <a {...link(DRIFT_PATH)} style={S.ownBack}>← Alla föreningar</a>}
         <h1 style={S.ownHeroTitle}>{org ? org.name : "Driftrapport"}</h1>
-        {!org && <p style={S.ownHeroText}>Välj förening för att registrera mätvärden, följa förbrukningen och skicka rapporten.</p>}
+        {!org && <p style={S.ownHeroText}>Välj förening för att registrera avläsningar, följa förbrukningen och skicka rapporten.</p>}
         {org && (
           <nav ref={tabsRef} style={S.ownTabs} aria-label="Delar">
             {DRIFT_TABS.map((t) => (
@@ -1810,7 +1814,7 @@ function DriftrapportDel({ state, setState, sub, goTo, actor, notify, saving, la
         {org ? (
           // Flikarna med formulär finns kvar när man byter flik, så att inget halvskrivet försvinner.
           <React.Fragment key={org.id}>
-            <div hidden={tab !== "matvarden"}>
+            <div hidden={tab !== "avlasning"}>
               <Driftrapporter
                 state={state}
                 setState={setState}
@@ -2950,7 +2954,7 @@ const isDriftItem = (template, item) =>
   /^\s*driftrapport(en|er)?\s*$/i.test(template.title || "") || /driftrapport/i.test(item.text || "");
 
 // Är alla punkter i perioden då ibockade bekräftas perioden också. Bekräftade perioder
-// rörs aldrig, och inget bockas ur om rapporten låses upp i efterhand.
+// rörs aldrig här. Låses rapporten upp eller raderas tar untickDriftItems tillbaka.
 function tickDriftItems(state, report, actor) {
   const av = actor || "Okänd";
   const propIds = new Set(state.properties.filter((p) => p.orgId === report.orgId).map((p) => p.id));
@@ -2971,7 +2975,7 @@ function tickDriftItems(state, report, actor) {
     const added = itemIds.filter((id) => !run.checkedItemIds.includes(id));
     if (run.done || added.length === 0) return;
     ticked += added.length;
-    const next = { ...run, checkedItemIds: [...run.checkedItemIds, ...added] };
+    const next = { ...run, checkedItemIds: [...run.checkedItemIds, ...added], driftManad: report.month };
     if (t.items.every((i) => next.checkedItemIds.includes(i.id))) {
       next.done = true;
       next.date = todayISO();
@@ -2985,6 +2989,49 @@ function tickDriftItems(state, report, actor) {
     else runs.push(next);
   });
   return { state: ticked ? { ...state, checklistRuns: runs } : state, ticked };
+}
+
+// Tar bort driftrapportens bockar när rapporten inte längre är klarmarkerad, och
+// öppnar perioden igen om den var bekräftad. Övriga punkter behåller sina bockar.
+function untickDriftItems(state, report, actor, handelse) {
+  const propIds = new Set(state.properties.filter((p) => p.orgId === report.orgId).map((p) => p.id));
+  const templates = new Map(state.checklistTemplates.filter((t) => propIds.has(t.propertyId)).map((t) => [t.id, t]));
+  const via = `via driftrapport ${monthLabel(report.month)}`;
+  let unticked = 0;
+  const checklistRuns = state.checklistRuns.map((run) => {
+    const t = templates.get(run.templateId);
+    if (!t) return run;
+    const interval = t.dagsberoende ? gridIntervalFor(t.dagintervall) : t.interval || "vecka";
+    const periodOf = (month) => periodKey(`${month}-15`, interval);
+    const period = run.period || periodKey(run.date, interval);
+    // En veckolista bockades av veckan då rapporten klarmarkerades, så där behövs
+    // spåret från avprickningen. I längre perioder kan en annan månads rapport räcka.
+    const mine =
+      interval === "vecka"
+        ? run.driftManad === report.month || (run.logg || []).some((l) => l.kommentar === via)
+        : period === periodOf(report.month) &&
+          !(state.utilityReports || []).some(
+            (r) => r.id !== report.id && r.orgId === report.orgId && r.klar && periodOf(r.month) === period
+          );
+    if (!mine) return run;
+    const drift = new Set(t.items.filter((i) => isDriftItem(t, i)).map((i) => i.id));
+    const left = run.checkedItemIds.filter((id) => !drift.has(id));
+    if (left.length === run.checkedItemIds.length) return run;
+    unticked += 1;
+    const { driftManad, ...rest } = run;
+    return {
+      ...rest,
+      checkedItemIds: left,
+      ...(run.done && {
+        done: false,
+        logg: [
+          ...(run.logg || []),
+          { datum: todayISO(), av: actor || "Okänd", handelse: "Öppnad igen", kommentar: `driftrapporten för ${monthLabel(report.month)} ${handelse}` },
+        ],
+      }),
+    };
+  });
+  return { state: unticked ? { ...state, checklistRuns } : state, unticked };
 }
 
 const sameTitle = (a, b) => a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
@@ -7359,7 +7406,7 @@ function MatarePanel({ org, latest, onSave }) {
 const DRIFT_TABS = [
   { id: "", label: "Guide" },
   { id: "installningar", label: "Inställningar" },
-  { id: "matvarden", label: "Mätvärden" },
+  { id: "avlasning", label: "Avläsning" },
   { id: "analys", label: "Analys" },
   { id: "rapport", label: "Rapport" },
 ];
@@ -7409,10 +7456,10 @@ function DriftGuide({ state, org, scopedProps, goTab }) {
     },
     {
       title: "Läs av ute hos föreningen",
-      tab: "matvarden",
+      tab: "avlasning",
       text: "En gång i månaden. Välj månad, skriv in ställningarna och temperaturerna och spara. Förra ställningen visas bredvid, så att du ser direkt om något blev fel. Klarmarkera när siffrorna stämmer.",
       status: !latest
-        ? [TODO, "Inga mätvärden ännu"]
+        ? [TODO, "Ingen avläsning ännu"]
         : latest.klar
         ? [DONE, `${month} är klarmarkerad`]
         : [TODO, `${month} är ett utkast`],
@@ -7421,7 +7468,7 @@ function DriftGuide({ state, org, scopedProps, goTab }) {
       title: "Gå igenom analysen",
       tab: "analys",
       text: "Appen jämför med förra månaden och samma månad i fjol, och säger till när något sticker ut. Skriv en kommentar om vad du har kontrollerat och vad förändringen beror på. För rättvisa jämförelser behövs graddagar för månaden, som du fyller i under Inställningar.",
-      status: !latest ? [TODO, "Väntar på mätvärden"] : hasClimate ? [DONE, `Graddagar finns för ${month}`] : [TODO, `Graddagar saknas för ${month}`],
+      status: !latest ? [TODO, "Väntar på avläsning"] : hasClimate ? [DONE, `Graddagar finns för ${month}`] : [TODO, `Graddagar saknas för ${month}`],
     },
     {
       title: "Granska och skicka rapporten",
@@ -7441,10 +7488,10 @@ function DriftGuide({ state, org, scopedProps, goTab }) {
     ["Ny förening", "Läs av mätarna vid övertagandet och spara det som en första driftrapport. Be leverantörerna om förbrukningen för minst ett år bakåt och fyll i den som historik under Inställningar, så fungerar jämförelsen från start."],
     ["Mätarbyte", "Ändra numret under Inställningar. Den nya mätaren börjar om, och gamla rapporter behåller sitt nummer."],
     ["Fjärrvärme", "Mätarställningen i MWh och m³ ger Q/W, som visar hur väl värmen tas till vara. Lägre är bättre."],
-    ["Analysen", "Följer fasta regler på era egna mätvärden och hämtar inget från nätet. Den säger till när fjärrvärmen eller Q/W är mer än 10 % högre än samma månad i fjol, och när vatten eller el är mer än 20 % högre. Orsakerna är vanliga förklaringar att kontrollera, inte ett facit."],
+    ["Analysen", "Följer fasta regler på era egna avläsningar och hämtar inget från nätet. Den säger till när fjärrvärmen eller Q/W är mer än 10 % högre än samma månad i fjol, och när vatten eller el är mer än 20 % högre. Den jämför också med de senaste tolv månaderna, eller så många som finns, och säger till när en månad ligger minst 30 % från snittet av de tidigare och dessutom är högre eller lägre än alla dem. Avkylningen flaggas när den är minst 8 grader sämre. Orsakerna är vanliga förklaringar att kontrollera, inte ett facit."],
     ["Graddagar", "Räknar bort vädret, så att en kall och en mild vinter går att jämföra. Serien är gemensam för alla föreningar om du inte väljer en egen."],
     ["Uppvärmd yta (Atemp)", `Behövs för kWh/m². ${orgAtemp(state, org) > 0 ? `Ifylld: ${fmtNum(orgAtemp(state, org), 0)} m².` : "Saknas. Fyll i den i N2-appen under Översikt, Redigera förening."}`],
-    ["Checklistan", "När du klarmarkerar månaden bockas driftrapporten av i föreningens checklista."],
+    ["Checklistan", "När du klarmarkerar månaden bockas driftrapporten av i föreningens checklista. Låser du upp eller raderar rapporten tas bocken bort igen."],
     ["Låsta rapporter", "Vid klarmarkering låses månadens alla siffror, även jämförelsen med i fjol. Ändrar du graddagar, yta eller varmvatten senare gäller det bara månader som inte är klarmarkerade. Vill du räkna om en månad låser du upp den och klarmarkerar igen."],
     ["Mottagare", mail ? `Rapporten skickas till ${mail}. Adressen ändrar du i N2-appen under Översikt, Redigera förening.` : "E-postadress saknas. Fyll i den i N2-appen under Översikt, Redigera förening."],
   ];
@@ -7534,6 +7581,90 @@ function mediaRows(state, allReports, org, report) {
   });
 }
 
+// Jämförelse mellan månaderna, mot de senaste tolv (eller så många som finns).
+// En månad flaggas när den ligger utanför alla de tidigare OCH långt från
+// deras snitt. Årstiden får inte ge falska larm: fjärrvärmen jämförs per
+// graddag, avkylningen inom samma halvår, och en månad som liknar samma månad i fjol
+// flaggas inte. Resultatet låses med rapporten.
+const MANADSGRANS = { procent: 30, grader: 8, minst: 3 };
+
+function rullande(state, allReports, org, report) {
+  if (report.last?.rullande) return report.last.rullande;
+  const byMonth = new Map(allReports.filter((r) => r.orgId === org.id).map((r) => [r.month, r]));
+  const back = (n) => byMonth.get(shiftMonth(report.month, -n)) || null;
+  const kpis = (r) => (r ? dhKpis(state, allReports, org, r) : null);
+  const rows = Object.fromEntries(mediaRows(state, allReports, org, report).map((m) => [m.id, m]));
+  const heating = (ym) => { const m = Number(ym.slice(5)); return m <= 4 || m >= 10; };
+  const total = (kind) => (r) => (r ? metersTotalConsumption(allReports, r, kind) : null);
+  const perGraddag = (r) => {
+    const k = kpis(r);
+    // Kräver att varmvattnet är känt och att det faktiskt eldas, annars säger kvoten inget.
+    return k?.klimat && k.vv > 0 && k.klimat.faktisk >= 100 ? k.uppv / k.klimat.faktisk : null;
+  };
+  const cool = (r) => (r && heating(r.month) === heating(report.month) ? dT(kpis(r)?.qw) : null);
+
+  const judge = (id, get, yearDiff) => {
+    const now = get(report);
+    const prior = Array.from({ length: 12 }, (_, i) => get(back(i + 1))).filter((v) => v != null && v >= 0).sort((a, b) => a - b);
+    if (now == null || now < 0 || prior.length < MANADSGRANS.minst) return null;
+    const snitt = prior.reduce((a, v) => a + v, 0) / prior.length;
+    if (!(snitt > 0)) return null;
+    const pct = pctDiff(now, snitt);
+    const far = id === "cooling" ? now <= snitt - MANADSGRANS.grader : Math.abs(pct) >= MANADSGRANS.procent;
+    const outside = now > prior[prior.length - 1] || now < prior[0];
+    const known = yearDiff != null && (Math.abs(yearDiff) < 10 || yearDiff > VARNINGSGRANS[id]);
+    return { now, snitt, pct, count: prior.length, flag: far && outside && !known };
+  };
+  const year = kpis(reportPrevYear(allReports, report));
+  const out = {
+    heat: judge("heat", perGraddag, rows.heat.diff),
+    cooling: judge("cooling", cool, pctDiff(kpis(report)?.qw, year?.qw)),
+    water: judge("water", total("waterMeters"), rows.water.diff),
+    el: judge("el", total("elMeters"), rows.el.diff),
+  };
+
+  const texts = {
+    heat: (j) => j.pct > 0
+      ? `Fjärrvärmen är ${fmtNum(j.pct, 0)} % högre än snittet för de ${j.count} månaderna innan, med vädret borträknat. Kontrollera värmekurva och inomhustemperatur.`
+      : `Fjärrvärmen är ${fmtNum(-j.pct, 0)} % lägre än snittet för de ${j.count} månaderna innan, med vädret borträknat. Kontrollera avläsningen.`,
+    cooling: (j) => `Avkylningen är ${fmtNum(j.now, 0)} °C, mot i snitt ${fmtNum(j.snitt, 0)} °C för jämförbara månader. Kontrollera returtemperatur och värmekurva.`,
+    water: (j) => j.pct > 0
+      ? `Vatten är ${fmtNum(j.pct, 0)} % högre än snittet för de ${j.count} månaderna innan. Kontrollera om något läcker.`
+      : `Vatten är ${fmtNum(-j.pct, 0)} % lägre än snittet för de ${j.count} månaderna innan. Kontrollera avläsningen och att mätaren fungerar.`,
+    el: (j) => j.pct > 0
+      ? `El är ${fmtNum(j.pct, 0)} % högre än snittet för de ${j.count} månaderna innan. Kontrollera om något står på i onödan.`
+      : `El är ${fmtNum(-j.pct, 0)} % lägre än snittet för de ${j.count} månaderna innan. Kontrollera avläsningen och att mätaren fungerar.`,
+  };
+
+  // Rullande tolv månader mot de tolv innan, och snittet som månaden jämförs med.
+  const sum = (get, from) => {
+    const v = Array.from({ length: 12 }, (_, i) => get(back(from + i)));
+    return v.every((x) => x != null) ? v.reduce((a, x) => a + x, 0) : null;
+  };
+  const num = (v) => fmtNum(v, Math.abs(v) < 100 ? 1 : 0);
+  const trend = (unit, get, note = "") => {
+    const now = sum(get, 0), before = sum(get, 12);
+    if (now == null) return "";
+    const d = pctDiff(now, before);
+    const size = d == null ? 0 : Math.round(Math.abs(d));
+    const compare = d == null ? "" : size === 0 ? ", lika mycket som de 12 innan" : `, ${size} % ${d > 0 ? "mer" : "mindre"} än de 12 innan`;
+    return `Rullande 12 månader: ${num(now)} ${unit}${compare}${note}.`;
+  };
+  const snitt = (j, unit) => (j ? `Snitt för de ${j.count} månaderna innan: ${num(j.snitt)} ${unit} per månad.` : "");
+  const span = Array.from({ length: 24 }, (_, i) => kpis(back(i))).filter(Boolean);
+  const allKorr = span.length > 0 && span.every((k) => k.korr != null);
+  const lines = {
+    heat: [out.heat?.flag ? "Snittet är räknat per graddag, så att vädret inte påverkar." : "", trend("MWh", (r) => { const k = kpis(r); return k ? (allKorr ? k.korr : k.mwh) : null; }, allKorr ? ", med vädret borträknat" : "")].filter(Boolean).join("\n"),
+    cooling: out.cooling ? `Snitt för jämförbara månader innan: ${fmtNum(out.cooling.snitt, 0)} °C.` : "",
+    water: [snitt(out.water, "m³"), trend("m³", total("waterMeters"))].filter(Boolean).join("\n"),
+    el: [snitt(out.el, "kWh"), trend("kWh", total("elMeters"))].filter(Boolean).join("\n"),
+  };
+  return Object.fromEntries(Object.keys(out).map((id) => {
+    const j = out[id];
+    return [id, { compared: !!j, flag: !!j?.flag, pct: j ? j.pct : null, warning: j?.flag ? texts[id](j) : "", trend: lines[id] }];
+  }));
+}
+
 // En fråga per del, med svaret i klartext och de senaste 12 månaderna mot året
 // innan. Används både i fliken Analys och i PDF:en.
 function driftSvar(state, allReports, org, report) {
@@ -7550,6 +7681,7 @@ function driftSvar(state, allReports, org, report) {
     months.map((ym) => ({ ym, now: get(byMonth.get(ym)), before: get(byMonth.get(shiftMonth(ym, -12))) }));
   const rows = Object.fromEntries(mediaRows(state, allReports, org, report).map((m) => [m.id, m]));
   const num = (v) => fmtNum(v, Math.abs(v) < 100 ? 1 : 0);
+  const roll = rullande(state, allReports, org, report);
 
   const usage = (id, title, get, extra = "") => {
     const { now, year, diff, unit } = rows[id];
@@ -7558,9 +7690,12 @@ function driftSvar(state, allReports, org, report) {
     const size = diff == null ? null : Math.round(Math.abs(diff));
     return {
       id, title, unit,
-      flag: back || (diff != null && diff > VARNINGSGRANS[id]),
+      flag: back || roll[id].flag || (diff != null && diff > VARNINGSGRANS[id]),
+      trend: back ? "" : roll[id].trend,
       verdict: back
         ? "Mätaren har gått bakåt"
+        : size == null && roll[id].flag
+        ? `${fmtNum(Math.abs(roll[id].pct), 0)} % ${roll[id].pct > 0 ? "mer" : "mindre"} än snittet`
         : size == null
         ? `${num(now)} ${unit}`
         : size < 3
@@ -7569,7 +7704,7 @@ function driftSvar(state, allReports, org, report) {
       detail: back
         ? "Mätarställningen är lägre än förra månaden. Kontrollera avläsningen."
         : year == null
-        ? `Förbrukning i ${monthName(report.month)}. Samma månad i fjol saknas, så det går inte att jämföra än.`
+        ? `${roll[id].flag ? `${num(now)} ${unit}` : "Förbrukning"} i ${monthName(report.month)}. Samma månad i fjol saknas.`
         : `${num(now)} ${unit} i ${monthName(report.month)}, mot ${num(year)} ${unit} i fjol.${extra}`,
       points: series(get),
     };
@@ -7585,7 +7720,8 @@ function driftSvar(state, allReports, org, report) {
     id: "cooling",
     title: "Tas fjärrvärmen till vara?",
     unit: "°C",
-    flag: (pctDiff(now.qw, year?.qw) ?? 0) > VARNINGSGRANS.cooling,
+    flag: roll.cooling.flag || (pctDiff(now.qw, year?.qw) ?? 0) > VARNINGSGRANS.cooling,
+    trend: roll.cooling.trend,
     verdict: dCool == null
       ? `${fmtNum(cool(now), 0)} graders avkylning`
       : dCool === 0
@@ -7686,6 +7822,7 @@ function SvarKort({ item }) {
         {item.verdict}
       </div>
       <div style={{ fontSize: 14, color: "#5D564B" }}>{item.detail}</div>
+      {item.trend && <div style={{ fontSize: 14, color: "#5D564B", whiteSpace: "pre-line" }}>{item.trend}</div>}
       <CompareChart item={item} />
     </section>
   );
@@ -7702,7 +7839,9 @@ function monthFindings(state, allReports, org, report) {
     if (m.now != null && m.now < 0) warnings.push(`${m.label}: mätarställningen är lägre än förra månaden. Kontrollera avläsningen.`);
     else if (m.diff != null && m.diff > VARNINGSGRANS[m.id]) warnings.push(`${m.label} är ${fmtNum(m.diff, 0)} % högre än samma månad i fjol. Kontrollera om ${m.label === "Vatten" ? "något läcker" : "något står på i onödan"}.`);
   });
-  return { warnings, infos: heat.infos, causes: dhCauseAnalysis(state, upTo, org, report), kommentar: report.analysKommentar || null };
+  const roll = Object.values(rullande(state, allReports, org, report));
+  warnings.push(...roll.map((m) => m.warning).filter(Boolean));
+  return { warnings, monthsCompared: roll.some((m) => m.compared), infos: heat.infos, causes: dhCauseAnalysis(state, upTo, org, report), kommentar: report.analysKommentar || null };
 }
 
 function LockNote({ report }) {
@@ -7731,8 +7870,8 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
     return (
       <div>
         {head}
-        <EmptyNote text="Här kommer jämförelserna när det finns mätvärden." />
-        <button type="button" className="fk-btn" style={S.secondaryBtn} onClick={() => goTab("matvarden")}>Till Mätvärden</button>
+        <EmptyNote text="Här kommer jämförelserna när det finns en avläsning." />
+        <button type="button" className="fk-btn" style={S.secondaryBtn} onClick={() => goTab("avlasning")}>Till Avläsning</button>
       </div>
     );
   }
@@ -7763,7 +7902,7 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
       <LockNote report={report} />
       <div style={{ ...S.panel, ...(found.warnings.length ? { borderColor: "#A62F1E", boxShadow: "inset 0 2px 0 #A62F1E" } : {}) }}>
         <div style={{ ...S.cardHeading, marginBottom: 8 }}>
-          {found.warnings.length ? "Att kontrollera" : rows.some((m) => m.diff != null) ? "Inget sticker ut" : "Inget att jämföra med ännu"}
+          {found.warnings.length ? "Att kontrollera" : rows.some((m) => m.diff != null) || found.monthsCompared ? "Inget sticker ut" : "Inget att jämföra med ännu"}
         </div>
         {found.warnings.map((t, i) => <p key={`w${i}`} style={{ margin: "0 0 8px", color: "#A62F1E", fontWeight: 500 }}>{t}</p>)}
         {found.causes.map((t, i) => <p key={`c${i}`} style={{ margin: "0 0 8px" }}>{t}</p>)}
@@ -7771,7 +7910,9 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
           <p style={{ margin: "0 0 8px" }}>
             {rows.some((m) => m.diff != null)
               ? `Inga ökningar över gränserna i ${monthLabel(report.month)} jämfört med samma månad i fjol.`
-              : "Jämförelsen med samma månad i fjol kommer när det finns ett års mätvärden."}
+              : found.monthsCompared
+              ? `${monthLabel(report.month)} avviker inte från de senaste månaderna. Jämförelsen med i fjol kommer när det finns ett års avläsningar.`
+              : "Jämförelsen börjar när det finns förbrukning för tre tidigare månader."}
           </p>
         )}
         {found.infos.map((t, i) => <p key={`i${i}`} style={{ margin: "0 0 6px", fontSize: 14, color: "#5D564B" }}>{t}</p>)}
@@ -7930,8 +8071,8 @@ function DriftRapportVy({ state, setState, org, scopedProps, actor, notify, goTa
     return (
       <div>
         <div style={S.sectionHead}><h2 style={S.h2}>Rapport</h2></div>
-        <EmptyNote text="Rapporten kan förhandsgranskas när det finns mätvärden." />
-        <button type="button" className="fk-btn" style={S.secondaryBtn} onClick={() => goTab("matvarden")}>Till Mätvärden</button>
+        <EmptyNote text="Rapporten kan förhandsgranskas när det finns en avläsning." />
+        <button type="button" className="fk-btn" style={S.secondaryBtn} onClick={() => goTab("avlasning")}>Till Avläsning</button>
       </div>
     );
   }
@@ -7982,7 +8123,7 @@ function DriftRapportVy({ state, setState, org, scopedProps, actor, notify, goTa
           </p>
         ) : (
           <p style={{ margin: "0 0 14px", color: "#96600A", fontWeight: 600 }}>
-            Utkast. Klarmarkera {monthLabel(month)} under Mätvärden innan rapporten sparas eller skickas.
+            Utkast. Klarmarkera {monthLabel(month)} under Avläsning innan rapporten sparas eller skickas.
           </p>
         )}
         <label style={{ ...S.checkRow, minHeight: 40, marginBottom: 10 }}>
@@ -7991,7 +8132,7 @@ function DriftRapportVy({ state, setState, org, scopedProps, actor, notify, goTa
         </label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {!report.klar ? (
-            <button type="button" className="fk-btn" style={S.addBtn} onClick={() => goTab("matvarden")}>Till Mätvärden</button>
+            <button type="button" className="fk-btn" style={S.addBtn} onClick={() => goTab("avlasning")}>Till Avläsning</button>
           ) : (
             <>
               <button type="button" className="fk-btn" style={S.secondaryBtn} onClick={() => build().save(`${file}.pdf`)}>Ladda ner PDF</button>
@@ -8275,8 +8416,9 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
   };
 
   const unlockKlar = (r, reason) => {
+    const res = untickDriftItems(state, r, actor, "låstes upp");
     setState({
-      ...state,
+      ...res.state,
       utilityReports: state.utilityReports.map((x) =>
         x.id === r.id
           ? {
@@ -8294,7 +8436,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
     });
     setUnlockingId(null);
     setUnlockReason("");
-    notify(`${monthLabel(r.month)} upplåst för justering — upplåsningen har loggats`);
+    notify(`${monthLabel(r.month)} upplåst för justering${res.unticked ? " och avprickningen i checklistan är borttagen" : ""}`);
   };
 
   // Upplåsning kräver en orsak (visas i loggen). unlockingId styr vilket kort
@@ -8319,18 +8461,19 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
       notify("Rapporten är klarmarkerad — lås upp den först innan den kan raderas");
       return;
     }
+    const res = untickDriftItems(state, r, actor, "raderades");
     setState({
-      ...state,
+      ...res.state,
       utilityReports: state.utilityReports.filter((x) => x.id !== r.id),
     });
-    notify(`${monthLabel(r.month)} raderad`);
+    notify(`${monthLabel(r.month)} raderad${res.unticked ? " och avprickningen i checklistan är borttagen" : ""}`);
     setConfirmDeleteId(null);
   };
 
   return (
     <div style={{ animation: "fk-rise .25s ease" }}>
       <div style={S.sectionHead}>
-        <h2 style={S.h2}>Mätvärden</h2>
+        <h2 style={S.h2}>Avläsning</h2>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button
             style={showForm ? S.secondaryBtn : S.addBtn}
@@ -8377,7 +8520,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
             if (waterTot != null) summaryParts.push(`Vatten ${waterTot} m³`);
             if (elTot != null) summaryParts.push(`El ${elTot} kWh`);
             if (dhK) summaryParts.push(`Fjärrvärme ${fmtNum(dhK.mwh)} MWh`);
-            const summaryLine = summaryParts.join(" · ") || "Inga mätvärden registrerade";
+            const summaryLine = summaryParts.join(" · ") || "Ingen avläsning registrerad";
             const isOpen = expandedRows.has(r.id);
             return (
               <div
@@ -9132,7 +9275,7 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
   // Svaret i klartext och de senaste 12 månaderna mot året innan.
   const drawSvar = (item) => {
     const drawable = item.points.filter((p) => p.now != null).length > 1;
-    if (y + (drawable ? 200 : 50) > pageBottom) {
+    if (y + (drawable ? 237 : 87) > pageBottom) {
       doc.addPage();
       y = 56;
     }
@@ -9144,8 +9287,9 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
     doc.setFont("Inter", "normal");
     doc.setFontSize(9);
     doc.setTextColor(...MUTED);
-    doc.text(item.detail, marginX, y + 14, { maxWidth: pageWidth - marginX * 2 });
-    y += 32;
+    const info = doc.splitTextToSize([item.detail, item.trend].filter(Boolean).join("\n"), pageWidth - marginX * 2);
+    doc.text(info, marginX, y + 14);
+    y += 20 + info.length * 12;
     if (!drawable) return;
 
     const key = (x, color, text) => {
@@ -9325,7 +9469,7 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
   const mediumBlock = (color, title, subtitle, kind, unit) => {
     const rowsWithData = sorted.filter((r) => Array.isArray(r[kind]) && r[kind].some((m) => m.value != null));
     if (rowsWithData.length === 0) return;
-    if (y + 260 > pageBottom) {
+    if (y + 297 > pageBottom) {
       doc.addPage();
       y = 56;
     }

@@ -1194,11 +1194,6 @@ const Pdf = (() => {
     text(9, "normal", DAMP); d.text(ren(`${r.alla} kontrollpunkter${r.saknas ? `, varav ${r.saknas} saknar status` : ""}. Efterkontroll behövs: ${b.efterkontroll || "ej angivet"}.`), M, y + 2); y += 5;
     const tillval = Object.keys(TILLVAL).filter(k => b.tillval?.[k]).map(k => TILLVAL[k]);
     stycke(`Omfattning: okulär överlåtelsetillsyn. Beställda tillval: ${tillval.join(", ") || "inga"}.`, 9, DAMP);
-    if (b.mall === 3) {
-      stycke("Kontrollerade utrymmen: " + mall.omraden.slice(0, -1).map(o => o.namn).join(", ") + ".", 9);
-      const om = h.minimum(b).map(([n, ids]) => [n, ids.filter(id => ["anm", "akut"].includes(b.punkter[id]?.s)).length]).filter(z => z[1]);
-      if (om.length) stycke("Anmärkningar per tekniskt område: " + om.map(([n, a]) => `${n} ${a}`).join(", ") + ".", 9);
-    }
     if (b.underrattad) stycke(`Akut risk, beställaren underrättad: ${b.underrattad}`, 9);
     stycke("Resultatet är en sammanställning av iakttagelserna och inte ett godkännande av lägenheten. Protokollet överlämnas till styrelsen för ställningstagande.", 9, DAMP);
     if (b.sammanfattning) { rubrik("Sammanfattning och uppföljning"); stycke(b.sammanfattning, 10); }
@@ -1207,19 +1202,18 @@ const Pdf = (() => {
     const foton = h.allaFoton(b);
     const fotoId = nyckel => foton.filter(x => x.nyckel === nyckel).map(x => x.nr).join(", ");
     const punktrad = (o, [id, namn, , x], fyllig) => {
-      const p = b.punkter[id] || {}, s = p.s, x2 = M + 10, wT = W - 48;
+      const p = b.punkter[id] || {}, s = p.s, x2 = M + 10, wT = W - 38;
       const rader = [];
       const lagg = (t, pt, vikt, farg) => { text(pt, vikt, farg); for (const q of d.splitTextToSize(ren(t), wT)) rader.push([q, pt, vikt, farg]); };
       lagg(namn, 9, fyllig ? "bold" : "normal", INK);
-      if (fyllig) lagg(o.namn + (x.kat ? " · " + KATEGORI[x.kat] : ""), 8, "normal", DAMP);
       if (p.fukt) lagg("Fuktindikering: " + p.fukt + (p.fuktres ? ". " + p.fuktres : ""), 9, "normal", INK);
       if (!p.obs && ["anm", "akut", "ejk"].includes(s)) lagg("Beskrivning saknas", 9, "normal", DAMP);
       if (p.obs) lagg((s === "ejk" ? "Orsak: " : "Iakttagelse: ") + p.obs, 9, "normal", INK);
       if (p.atg) lagg("Föreslagen åtgärd: " + p.atg, 9, "normal", INK);
-      if (["anm", "akut"].includes(s) && p.ansv) lagg("Preliminärt ansvar: " + p.ansv, 8.5, "normal", DAMP);
       const uppf = [p.senast && "Åtgärdas senast " + p.senast, p.efterk && "Efterkontroll: " + p.efterk, p.astatus && "Åtgärdsstatus: " + p.astatus, p.uppf].filter(Boolean).join(". ");
       if (uppf && ["anm", "akut"].includes(s)) lagg(uppf, 8.5, "normal", DAMP);
-      const fi = fotoId(id); if (fi) lagg("Foto: " + fi, 8.5, "normal", DAMP);
+      const sist = [o.namn, ["anm", "akut"].includes(s) && p.ansv && "Preliminärt ansvar: " + p.ansv, fotoId(id) && "Foto: " + fotoId(id)].filter(Boolean).join(" · ");
+      if (sist) lagg(sist, 8.5, "normal", DAMP);
       const tot = rader.reduce((n, q) => n + rh(q[1]), 0) + 4;
       if (tot < SLUT - 20) plats(tot);
       d.setDrawColor(...LINJE); d.setLineWidth(.2); d.line(M, y, B - M, y); y += 2;
@@ -1232,16 +1226,37 @@ const Pdf = (() => {
     const avv = mall.omraden.flatMap(o => o.punkter.filter(p => rang[b.punkter[p[0]]?.s] !== undefined).map(p => [o, p])).sort((a, c) => rang[b.punkter[a[1][0]].s] - rang[b.punkter[c[1][0]].s]);
     if (avv.length) { rubrik("Avvikelser och ej kontrollerade punkter", 40); if (b.uppfDatum) stycke(`Uppföljningen är uppdaterad efter att tillsynen blev klar.`, 8.5, DAMP); avv.forEach(([o, p]) => punktrad(o, p, true)); }
 
-    // samtliga punkter
-    rubrik("Samtliga kontrollpunkter", 60);
-    for (const o of mall.omraden) {
-      plats(24); y += 3; text(10.5, "bold"); d.text(ren(o.namn), M, y + 3);
-      const fi = fotoId("o:" + o.id); if (fi) { text(8.5, "normal", DAMP); d.text("Översiktsfoto: " + fi, B - M, y + 3, { align: "right" }); }
-      y += 7; o.punkter.forEach(p => punktrad(o, p, false)); y += 3;
+    // samtliga punkter: en rad per punkt i två spalter, texten om avvikelser står bara ovanför
+    d.addPage(); y = 14; rubrik("Kontrollerade punkter");
+    const sp = 8, sb = (W - sp) / 2, topp = y, start = d.getNumberOfPages();
+    const block = mall.omraden.map(o => {
+      const korta = o.punkter.map(p => p[1].split(" – ")[0]);
+      const rader = o.punkter.map((p, i) => { text(8); return [p, d.splitTextToSize(ren(korta.filter(k => k === korta[i]).length > 1 ? p[1] : korta[i]), sb - 36)]; });
+      return { o, rader, hojd: 8 + rader.reduce((n, q) => n + 1.4 + q[1].length * rh(8), 0) + 3 };
+    });
+    let spalt = 0, sida = start; const slutY = [topp, topp]; let mitt = block.reduce((n, q) => n + q.hojd, 0) / 2;
+    const ga = () => { if (spalt === 0) { spalt = 1; y = slutY[1]; } else { spalt = 0; if (sida === d.getNumberOfPages()) d.addPage(); sida++; d.setPage(sida); slutY[0] = slutY[1] = 20; y = 20; } };
+    for (const { o, rader, hojd } of block) {
+      if ((y + Math.min(hojd, SLUT - 24) > SLUT) || (spalt === 0 && sida === start && y - topp + hojd / 2 > mitt)) ga();
+      const x = () => M + spalt * (sb + sp);
+      text(10, "bold"); d.text(ren(o.namn), x(), y + 4);
+      const fi = fotoId("o:" + o.id); if (fi) { text(7.5, "normal", DAMP); d.text("Foto: " + fi, x() + sb, y + 4, { align: "right" }); }
+      y += 7;
+      for (const [[id, , , e], rad] of rader) {
+        const mm = 1.4 + rad.length * rh(8), st = b.punkter[id]?.s;
+        if (y + mm > SLUT) ga();
+        d.setDrawColor(...LINJE); d.setLineWidth(.15); d.line(x(), y, x() + sb, y);
+        text(7.5, "normal", DAMP); d.text(e.nr, x(), y + 3.4);
+        text(8); d.text(rad, x() + 8, y + 3.4, { lineHeightFactor: 1.35 });
+        text(7.5, st && st !== "ua" ? "bold" : "normal", st ? FARG[st] : DAMP); d.text(st ? STATUS[st].kort : "Status saknas", x() + sb, y + 3.4, { align: "right" });
+        y += mm;
+      }
+      y += 4; slutY[spalt] = y;
     }
+    y = Math.max(...slutY);
 
     // avgränsning och signaturer hålls ihop
-    rubrik("Omfattning och avgränsning", 45); mall.avgransning.forEach(t => { stycke(t); y += 1.5; });
+    rubrik("Omfattning och avgränsning", 45); mall.avgransning.forEach(t => { stycke(t, 8); y += 1; });
     if (b.invandning) { rubrik("Kommentar eller invändning från säljaren"); stycke(b.invandning, 10); }
     rubrik("Signering", 62);
     const sy = y;
@@ -1254,16 +1269,17 @@ const Pdf = (() => {
     });
     y = sy + 37; if (b.mottaget) stycke("Säljarens bekräftelse: " + b.mottaget, 9); stycke(mall.kvittens, 8, DAMP);
 
-    // bildbilaga, två i bredd
+    // bildbilaga, tre i bredd
     let misslyckade = 0;
     if (foton.length) {
-      d.addPage(); y = 14; rubrik("Bildbilaga");
-      const fw = (W - 8) / 2, fh = 66;
-      for (let i = 0; i < foton.length; i += 2) {
-        const radf = await Promise.all(foton.slice(i, i + 2).map(async x => ({ ...x, img: await bild(await Lagring.fotoUrl(b.id, x.foto)) })));
+            const fw = (W - 10) / 3, fh = 44;
+      if (y + 20 + Math.ceil(foton.length / 3) * (fh + 15) > SLUT) { d.addPage(); y = 14; }
+      rubrik("Bildbilaga");
+      for (let i = 0; i < foton.length; i += 3) {
+        const radf = await Promise.all(foton.slice(i, i + 3).map(async x => ({ ...x, img: await bild(await Lagring.fotoUrl(b.id, x.foto)) })));
         plats(fh + 17);
         radf.forEach((x, k) => {
-          const px = M + k * (fw + 8);
+          const px = M + k * (fw + 5);
           d.setFillColor(237, 229, 213); d.rect(px, y, fw, fh, "F");
           if (x.img) { const s = Math.min(fw / x.img.w, fh / x.img.h), iw = x.img.w * s, ih = x.img.h * s; d.addImage(x.img.d, "JPEG", px + (fw - iw) / 2, y + (fh - ih) / 2, iw, ih, x.foto.id, "FAST"); }
           else { misslyckade++; text(9, "normal", DAMP); d.text("Bilden kunde inte hämtas", px + 5, y + 10); }

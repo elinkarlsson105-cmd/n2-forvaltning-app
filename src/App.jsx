@@ -844,7 +844,7 @@ function useAppState() {
 /* ------------------------------ shell ------------------------------ */
 
 const FONT_IMPORT = `
-@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Inter:wght@400;500;600;700&display=swap');
 `;
 
 export default function App() {
@@ -962,7 +962,7 @@ function PublicFelanmalanForm() {
           <div style={{ textAlign: "center", marginBottom: 18 }}>
             <img src="/n2-logo-full.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.loginLogo} />
           </div>
-          <div style={{ ...S.taskCardTitle, fontSize: 17, textAlign: "center" }}>
+          <div style={{ ...S.taskCardTitle, fontSize: 24, textAlign: "center" }}>
             {category === "felanmalan" ? "Tack, din felanmälan är mottagen!" : "Tack, ditt ärende är mottaget!"}
           </div>
           <div style={{ ...S.rowSub, marginTop: 10, textAlign: "center" }}>
@@ -980,7 +980,7 @@ function PublicFelanmalanForm() {
         <div style={{ textAlign: "center", marginBottom: 22 }}>
           <img src="/n2-logo-full.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.loginLogo} />
         </div>
-        <div style={{ ...S.taskCardTitle, fontSize: 16, marginBottom: 14 }}>Kontakta föreningen</div>
+        <div style={{ ...S.taskCardTitle, fontSize: 24, marginBottom: 14 }}>Kontakta föreningen</div>
 
         {loadError && <div style={{ color: "#A62F1E", fontSize: 13, marginBottom: 14 }}>{loadError}</div>}
 
@@ -1369,7 +1369,7 @@ function AuthenticatedApp({ session }) {
       <style>{`${FONT_IMPORT}
         * { box-sizing: border-box; }
         ::selection { background: #0D0C0A; color: #fff; }
-        button { font-family: inherit; cursor: pointer; }
+        button { font-family: inherit; font-variant-numeric: inherit; cursor: pointer; }
         input, select, textarea { font-family: inherit; }
         .fk-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
         .fk-scroll::-webkit-scrollbar-thumb { background: #DDD2BD; border-radius: 4px; }
@@ -1406,7 +1406,7 @@ function AuthenticatedApp({ session }) {
       {properties.length === 0 ? (
         <main style={S.main} className="fk-scroll">
           <div style={{ maxWidth: 560, margin: "40px auto 0" }}>
-            <div style={{ ...S.taskCardTitle, fontSize: 19, marginBottom: 6 }}>
+            <div style={{ ...S.taskCardTitle, fontSize: 28, marginBottom: 6 }}>
               Välkommen! Lägg till er första bostadsrättsförening
             </div>
             <div style={{ ...S.rowSub, marginBottom: 16 }}>
@@ -1559,7 +1559,7 @@ function AuthenticatedApp({ session }) {
 
       {orgModal && (
         <Modal onClose={() => setOrgModal(null)}>
-          <div style={S.taskCardTitle}>
+          <div style={{ ...S.taskCardTitle, fontSize: 28, marginBottom: 14 }}>
             {orgModal === "add" ? "Ny förening" : "Redigera förening"}
           </div>
           <OrganizationForm
@@ -1738,7 +1738,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         </label>
       </div>
 
-      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Adresser</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {addresses.map((a) => (
@@ -1760,7 +1760,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         <div style={S.hint}>Har föreningen flera hus lägger du till en rad per adress.</div>
       </div>
 
-      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Rapportering till styrelsen</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Vart driftrapporten går och hur ofta den ska lämnas. Avvikelser som upptäcks
@@ -1786,7 +1786,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         </div>
       </div>
 
-      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Timpriser och ersättning</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Priserna hämtas härifrån när du prissätter tilläggstjänster och felanmälningar
@@ -1816,7 +1816,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         </div>
       </div>
 
-      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Styrelse och övriga kontakter</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Personerna du ringer när något behöver beslutas eller släppas in. Adressen
@@ -1847,7 +1847,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
 
       {/* Byggnadsdata: referensvärden som sällan ändras och används som nämnare
           i nyckeltalen (kWh/m², m³/m², liter per person och dygn). */}
-      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Byggnadsdata (för nyckeltal)</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Referensvärden som sällan ändras. De används som nämnare i nyckeltalen: kWh/m² och m³/m²
@@ -1907,7 +1907,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
 
       {/* Varmvattnet är väderoberoende och ska INTE graddagskorrigeras. Eftersom
           det finns en avläsning per förening bestäms bastalet här, en gång. */}
-      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Varmvatten</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Appen korrigerar bara uppvärmningsdelen mot graddagarna: korrigerad energi =
@@ -2222,7 +2222,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
         <div style={{ ...S.checklistCard, marginBottom: 18 }}>
           <div style={S.checklistHead}>
             <div>
-              <div style={{ ...S.taskCardTitle, fontSize: 19 }}>{selectedOrg.name}</div>
+              <div style={{ ...S.taskCardTitle, fontSize: 28 }}>{selectedOrg.name}</div>
               <div style={S.taskCardProp}>
                 {(selectedOrg.addresses || []).length > 0
                   ? selectedOrg.addresses.map((a) => a.text).join(" · ")
@@ -2285,7 +2285,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
                 </div>
               )}
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
               <button style={S.stampBtn} className="fk-btn" onClick={onEditOrg}>
                 Redigera förening
               </button>
@@ -2905,7 +2905,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       style={{
                         marginTop: 8,
                         padding: "10px 12px",
-                        borderRadius: 8,
+                        borderRadius: 6,
                         border: `1px solid ${locked ? "#DDD2BD" : "#A62F1E"}`,
                         background: locked ? "#F9F4EA" : "#FCEDED",
                       }}
@@ -3027,7 +3027,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       style={{
                         marginTop: 10,
                         padding: "10px 12px",
-                        borderRadius: 8,
+                        borderRadius: 6,
                         border: `1px solid ${color}`,
                         background: bg,
                         display: "flex",
@@ -3222,7 +3222,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                     </div>
 
                     {reopenTarget === activeRun.id && (
-                      <div style={{ marginTop: 8, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
+                      <div style={{ marginTop: 8, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6 }}>
                         <div style={{ ...S.rowSub, marginBottom: 6 }}>
                           Ange varför perioden öppnas igen — det sparas i loggen tillsammans med vem och när.
                         </div>
@@ -3380,7 +3380,7 @@ function ChecklistForm({ properties, onSubmit }) {
           alignItems: "flex-start",
           gap: 10,
           padding: "10px 12px",
-          borderRadius: 8,
+          borderRadius: 6,
           border: `1px solid ${dagsberoende ? "#2F6B47" : "#DDD2BD"}`,
           background: dagsberoende ? "#F0F5F2" : "#F9F4EA",
           cursor: "pointer",
@@ -3743,7 +3743,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
             )}
 
             {felanmalanTarget === i.id && (
-              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8, background: "#FFFCF6" }}>
+              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6, background: "#FFFCF6" }}>
                 <div style={{ ...S.rowSub, marginBottom: 6 }}>
                   En felanmälan skapas i Debitering (Att hantera) med ärendets uppgifter, och ärendet
                   klarmarkeras. Skriv gärna en notering — annars loggas bara att felanmälan skapades.
@@ -3817,7 +3817,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
             )}
 
             {resolveTarget === i.id && (
-              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
+              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6 }}>
                 <div style={{ ...S.rowSub, marginBottom: 6 }}>
                   Beskriv hur ärendet lösts — det sparas i loggen tillsammans med vem och när.
                 </div>
@@ -3846,7 +3846,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
             )}
 
             {reopenTarget === i.id && (
-              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
+              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6 }}>
                 <div style={{ ...S.rowSub, marginBottom: 6 }}>
                   Ange varför ärendet öppnas igen — det sparas i loggen tillsammans med vem och när.
                 </div>
@@ -4390,7 +4390,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
             cursor: "pointer",
             width: "100%",
             textAlign: "left",
-            fontSize: 16,
+            fontSize: 23,
           }}
         >
           <span style={{ ...S.issueChevron, transform: nyckeltalOpen ? "rotate(90deg)" : "none" }}>▸</span>
@@ -4422,7 +4422,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
             <div style={S.kpiDivider} />
 
             {/* Grupp 2: debiteringsgrad */}
-            <h4 style={{ ...S.panelTitle, fontSize: 13.5, margin: "0 0 12px" }}>
+            <h4 style={{ ...S.panelTitle, fontSize: 19, margin: "0 0 12px" }}>
               Debiteringsgrad{filterActive ? " — filtrerat urval" : " — föreningen totalt"}
             </h4>
             <div style={S.kpiRow}>
@@ -5752,7 +5752,7 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
       </div>
 
       {purchaseRows.length > 0 && (
-        <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
+        <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
           <div style={{ ...S.label, marginBottom: 8 }}>Inköp i underlaget</div>
           <div style={{ ...S.rowSub, marginBottom: 10 }}>
             Alla inköp tas med som standard och räknas upp med föreningens materialpåslag ({markupPct} %).
@@ -5765,7 +5765,7 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
                 key={r.id}
                 style={{
                   border: "1px solid #E8DFCD",
-                  borderRadius: 8,
+                  borderRadius: 6,
                   padding: "10px 12px",
                   background: r.include ? "#FFFCF6" : "#F3ECDD",
                   opacity: r.include ? 1 : 0.65,
@@ -6034,7 +6034,7 @@ function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, 
         <div style={S.invoiceHeader}>
           <img src="/n2-logo-full.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.invoiceLogo} />
           <div>
-            <div style={{ fontFamily: "'Oswald', sans-serif", fontSize: 20, fontWeight: 600 }}>Faktureringsunderlag</div>
+            <div style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 26, fontWeight: 600 }}>Faktureringsunderlag</div>
             <div style={S.rowSub}>Skapat {fmtDate(basis.createdAt)} av {basis.createdBy}</div>
           </div>
         </div>
@@ -6278,7 +6278,7 @@ function Backup({ state, setState, notify, lastSavedAt }) {
           {counts.map(({ key, label, count }) => (
             <li key={key} style={{ ...S.rowItem, alignItems: "center" }}>
               <span style={{ flex: 1, fontSize: 13.5 }}>{label}</span>
-              <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13 }}>{count}</span>
+              <span style={{ fontFamily: "'Inter', sans-serif", fontSize: 13 }}>{count}</span>
             </li>
           ))}
         </ul>
@@ -6328,7 +6328,7 @@ function Backup({ state, setState, notify, lastSavedAt }) {
             {pendingImport.summary.map(({ key, label, count }) => (
               <li key={key} style={{ ...S.rowItem, alignItems: "center" }}>
                 <span style={{ flex: 1, fontSize: 13.5 }}>{label}</span>
-                <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13 }}>{count}</span>
+                <span style={{ fontFamily: "'Inter', sans-serif", fontSize: 13 }}>{count}</span>
               </li>
             ))}
           </ul>
@@ -6673,7 +6673,7 @@ function DriftAnalys({ state, allReports, org }) {
             marginTop: 10,
             padding: "10px 14px",
             border: `1px solid ${dev.warnings.length ? "#A62F1E" : "#DDD2BD"}`,
-            borderRadius: 8,
+            borderRadius: 6,
             fontSize: 13,
             color: "#1C1915",
           }}
@@ -6693,7 +6693,7 @@ function DriftAnalys({ state, allReports, org }) {
             marginTop: 10,
             padding: "10px 14px",
             border: "1px solid #DDD2BD",
-            borderRadius: 8,
+            borderRadius: 6,
             fontSize: 13,
             color: "#1C1915",
           }}
@@ -7256,7 +7256,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                     )}
 
                     {unlockingId === r.id && (
-                      <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
+                      <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6 }}>
                         <div style={{ ...S.rowSub, marginBottom: 6 }}>
                           Ange varför rapporten låses upp — det sparas i loggen tillsammans med vem och när.
                         </div>
@@ -8362,6 +8362,8 @@ const S = {
     color: "#1C1915",
     display: "flex",
     flexDirection: "column",
+    fontVariantNumeric: "lining-nums tabular-nums",
+    lineHeight: 1.5,
   },
   loadingScreen: {
     minHeight: "100vh",
@@ -8383,12 +8385,13 @@ const S = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: "12px 18px",
+    padding: "12px max(16px, calc((100% - 1040px) / 2))",
     paddingTop: "calc(12px + env(safe-area-inset-top))",
     background: "#0D0C0A",
     color: "#F6F1E6",
     flexWrap: "wrap",
     gap: 10,
+    borderBottom: "1px solid rgba(201, 160, 70, 0.28)",
   },
   headerLeft: { display: "flex", alignItems: "center", gap: 12 },
   stampMark: {
@@ -8401,7 +8404,7 @@ const S = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    fontFamily: "'IBM Plex Mono', monospace",
+    fontFamily: "'Inter', sans-serif",
     fontWeight: 600,
     fontSize: 13,
     transform: "rotate(-4deg)",
@@ -8411,38 +8414,41 @@ const S = {
   },
   stampImg: { width: "100%", height: "100%", objectFit: "contain" },
   headerLogo: { height: 62, width: "auto", flexShrink: 0 },
-  title: { fontFamily: "'Oswald', sans-serif", fontSize: 20, fontWeight: 600, letterSpacing: 0.3 },
-  subtitle: { fontSize: 11, color: "#CFC5B3", textTransform: "uppercase", letterSpacing: 1 },
+  title: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 28, fontWeight: 600, letterSpacing: 0 },
+  subtitle: { fontSize: 13, color: "#CFC5B3", textTransform: "capitalize", letterSpacing: 0 },
   headerRight: { display: "flex", gap: 8, flexWrap: "wrap" },
   selectHeader: {
     background: "#1B1712",
     color: "#F6F1E6",
     border: "1px solid #4A4030",
-    borderRadius: 6,
+    borderRadius: 4,
     padding: "8px 10px",
-    fontSize: 13,
+    fontSize: 14,
+    minHeight: 40,
   },
   userBadge: {
     background: "#1B1712",
     color: "#CFC5B3",
     border: "1px solid #4A4030",
-    borderRadius: 6,
+    borderRadius: 4,
     padding: "8px 10px",
-    fontSize: 12.5,
+    fontSize: 14,
     maxWidth: 160,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+    minHeight: 40,
   },
   logoutBtn: {
     background: "transparent",
     color: "#CFC5B3",
     border: "1px solid #4A4030",
-    borderRadius: 6,
+    borderRadius: 4,
     padding: "8px 12px",
-    fontSize: 12.5,
+    fontSize: 14,
     fontWeight: 600,
     whiteSpace: "nowrap",
+    minHeight: 40,
   },
   loginScreen: {
     minHeight: "100vh",
@@ -8451,27 +8457,30 @@ const S = {
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
+    fontFamily: "'Inter', sans-serif",
   },
   loginPanel: {
-    background: "#FFFFFF",
+    background: "#FFFCF6",
     border: "1px solid #DDD2BD",
-    borderRadius: 10,
+    borderRadius: 6,
     padding: 28,
     width: "100%",
     maxWidth: 360,
+    boxShadow: "inset 0 2px 0 #C9A046",
   },
   loginLogo: { maxWidth: "100%", width: 280, height: "auto" },
   addPropertyBtn: {
     background: "transparent",
     color: "#C9A046",
     border: "1px solid #C9A046",
-    borderRadius: 6,
+    borderRadius: 4,
     padding: "8px 12px",
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: 600,
     whiteSpace: "nowrap",
+    minHeight: 40,
   },
-  addBtn: { background: "#86641F", color: "#fff", border: "none", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
+  addBtn: { background: "linear-gradient(180deg, #E0BD66, #C9A046 55%, #B08734)", color: "#17120A", border: "1px solid #B08734", borderRadius: 4, padding: "10px 18px", fontSize: 14.5, fontWeight: 600, minHeight: 44 },
   modalBackdrop: {
     position: "fixed",
     inset: 0,
@@ -8484,7 +8493,7 @@ const S = {
   },
   modalPanel: {
     background: "#F6F1E6",
-    borderRadius: 10,
+    borderRadius: 6,
     padding: 22,
     width: "100%",
     maxWidth: 560,
@@ -8506,31 +8515,32 @@ const S = {
   tabRow: {
     display: "flex",
     gap: 4,
-    padding: "10px 18px 0",
+    padding: "6px max(16px, calc((100% - 1040px) / 2)) 0",
     overflowX: "auto",
-    background: "#F6F1E6",
-    borderBottom: "1px solid #DDD2BD",
+    background: "linear-gradient(180deg, #0D0C0A, #1B1712)",
+    borderBottom: "none",
   },
   tabBtn: {
     border: "none",
     background: "transparent",
-    padding: "10px 14px",
-    fontFamily: "'Oswald', sans-serif",
-    fontSize: 14,
-    letterSpacing: 0.3,
-    color: "#5D564B",
+    padding: "12px 11px",
+    fontFamily: "'Inter', sans-serif",
+    fontSize: 15,
+    letterSpacing: 0,
+    color: "#CFC5B3",
     borderBottom: "3px solid transparent",
     whiteSpace: "nowrap",
+    minHeight: 48,
   },
-  tabBtnActive: { color: "#1C1915", borderBottom: "3px solid #86641F" },
-  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #DDD2BD", paddingLeft: 22, color: "#1C1915" },
+  tabBtnActive: { color: "#E3C272", borderBottom: "3px solid #C9A046" },
+  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #4A4030", paddingLeft: 22, color: "#E3C272" },
 
   // Hamburgermeny — visas i stället för flikraden när appen körs som
   // installerad app (standalone/PWA).
   menuBarWrap: {
     position: "relative",
-    background: "#F6F1E6",
-    borderBottom: "1px solid #DDD2BD",
+    background: "#1B1712",
+    borderBottom: "none",
   },
   menuBar: {
     display: "flex",
@@ -8544,20 +8554,21 @@ const S = {
     background: "transparent",
     border: "none",
     padding: "8px 6px",
-    color: "#1C1915",
+    color: "#E3C272",
+    minHeight: 44,
   },
   hamburgerIcon: {
     fontSize: 22,
     lineHeight: 1,
     width: 24,
     textAlign: "center",
-    color: "#86641F",
+    color: "#C9A046",
   },
   menuBarLabel: {
-    fontFamily: "'Oswald', sans-serif",
+    fontFamily: "'Inter', sans-serif",
     fontSize: 16,
-    fontWeight: 600,
-    letterSpacing: 0.3,
+    fontWeight: 500,
+    letterSpacing: 0,
   },
   menuBackdrop: {
     position: "fixed",
@@ -8571,8 +8582,8 @@ const S = {
     left: 0,
     right: 0,
     zIndex: 40,
-    background: "#F6F1E6",
-    borderBottom: "1px solid #DDD2BD",
+    background: "#1B1712",
+    borderBottom: "1px solid #4A4030",
     boxShadow: "0 12px 24px rgba(13, 12, 10, 0.18)",
     display: "flex",
     flexDirection: "column",
@@ -8586,37 +8597,38 @@ const S = {
     background: "transparent",
     textAlign: "left",
     padding: "13px 14px",
-    borderRadius: 6,
-    fontFamily: "'Oswald', sans-serif",
-    fontSize: 15,
-    letterSpacing: 0.3,
-    color: "#5D564B",
+    borderRadius: 0,
+    fontFamily: "'Inter', sans-serif",
+    fontSize: 16,
+    letterSpacing: 0,
+    color: "#CFC5B3",
     borderLeft: "3px solid transparent",
   },
   menuItemActive: {
-    color: "#1C1915",
-    background: "#EDE5D5",
-    borderLeft: "3px solid #86641F",
+    color: "#E3C272",
+    background: "#0D0C0A",
+    borderLeft: "3px solid #C9A046",
   },
-  menuItemSeparate: { marginTop: 8, borderTop: "1px solid #DDD2BD", borderRadius: 0, color: "#1C1915" },
+  menuItemSeparate: { marginTop: 8, borderTop: "1px solid #4A4030", borderRadius: 0, color: "#E3C272" },
 
-  main: { padding: "18px", flex: 1, overflowY: "auto", maxWidth: 1040, margin: "0 auto", width: "100%" },
+  main: { padding: "26px max(16px, calc((100% - 1040px) / 2)) 80px", flex: 1, overflowY: "auto", maxWidth: "none", margin: "0 auto", width: "100%" },
 
   statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 18 },
   statCard: {
-    background: "#FFFFFF",
+    background: "#FFFCF6",
     border: "1px solid #DDD2BD",
-    borderRadius: 8,
+    borderRadius: 6,
     padding: "14px 16px",
     textAlign: "left",
+    boxShadow: "inset 0 2px 0 #C9A046",
   },
-  statValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 26, fontWeight: 600 },
-  statLabel: { fontSize: 12, color: "#5D564B", marginTop: 4 },
+  statValue: { fontFamily: "'Inter', sans-serif", fontSize: 30, fontWeight: 600 },
+  statLabel: { fontSize: 13.5, color: "#5D564B", marginTop: 4 },
 
   twoCol: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 },
-  panel: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 16, marginBottom: 14 },
-  panelTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 15, fontWeight: 600, margin: "0 0 10px" },
-  filterPanel: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 8, padding: "9px 13px", marginBottom: 14 },
+  panel: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20, marginBottom: 14, boxShadow: "inset 0 2px 0 #C9A046" },
+  panelTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 23, fontWeight: 600, margin: "0 0 12px", lineHeight: 1.15 },
+  filterPanel: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: "9px 13px", marginBottom: 14 },
   filterToggle: {
     display: "flex",
     alignItems: "center",
@@ -8637,63 +8649,63 @@ const S = {
 
   plainList: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 },
   rowItem: { display: "flex", alignItems: "flex-start", gap: 10 },
-  rowTitle: { fontSize: 13.5, fontWeight: 600 },
-  rowSub: { fontSize: 12, color: "#5D564B", marginTop: 2 },
+  rowTitle: { fontSize: 15, fontWeight: 600 },
+  rowSub: { fontSize: 13, color: "#5D564B", marginTop: 2 },
   dot: { width: 8, height: 8, borderRadius: "50%", marginTop: 5, flexShrink: 0 },
 
-  emptyNote: { fontSize: 13, color: "#756B5B", fontStyle: "italic", padding: "6px 0" },
+  emptyNote: { fontSize: 14, color: "#756B5B", fontStyle: "italic", padding: "6px 0" },
 
   sectionHead: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 },
-  h2: { fontFamily: "'Oswald', sans-serif", fontSize: 20, fontWeight: 600, margin: 0 },
+  h2: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 32, fontWeight: 600, margin: 0, fontStyle: "italic", lineHeight: 1.12, paddingBottom: 12, background: "linear-gradient(#C9A046, #C9A046) left bottom / 48px 2px no-repeat" },
 
-  primaryBtn: { background: "#0D0C0A", color: "#fff", border: "none", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
-  loginBtn: { background: "#0D0C0A", color: "#F6F1E6", border: "1px solid #4A4030", borderRadius: 6, padding: "10px 14px", fontSize: 13.5, fontWeight: 600 },
-  primaryBtnSmall: { background: "#86641F", color: "#fff", border: "none", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
+  primaryBtn: { background: "linear-gradient(180deg, #E0BD66, #C9A046 55%, #B08734)", color: "#17120A", border: "1px solid #B08734", borderRadius: 4, padding: "10px 18px", fontSize: 14.5, fontWeight: 600, minHeight: 44 },
+  loginBtn: { background: "linear-gradient(180deg, #E0BD66, #C9A046 55%, #B08734)", color: "#17120A", border: "1px solid #B08734", borderRadius: 4, padding: "10px 18px", fontSize: 14.5, fontWeight: 600, minHeight: 44 },
+  primaryBtnSmall: { background: "linear-gradient(180deg, #E0BD66, #C9A046 55%, #B08734)", color: "#17120A", border: "1px solid #B08734", borderRadius: 4, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, minHeight: 38 },
 
-  formPanel: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 16, marginBottom: 16, display: "flex", flexDirection: "column", gap: 12 },
+  formPanel: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20, marginBottom: 16, display: "flex", flexDirection: "column", gap: 12, boxShadow: "inset 0 2px 0 #C9A046" },
   formRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 },
-  label: { display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5, color: "#5D564B", fontWeight: 500, minWidth: 0 },
-  input: { border: "1px solid #DDD2BD", borderRadius: 6, padding: "8px 10px", fontSize: 13.5, color: "#1C1915", background: "#FFFCF6", width: "100%", minWidth: 0 },
+  label: { display: "flex", flexDirection: "column", gap: 5, fontSize: 14, color: "#5D564B", fontWeight: 500, minWidth: 0 },
+  input: { border: "1px solid #C9BB9F", borderRadius: 4, padding: "10px 12px", fontSize: 15, color: "#1C1915", background: "#FFFFFF", width: "100%", minWidth: 0, minHeight: 44, boxSizing: "border-box" },
 
   // Inramade avsnitt i driftrapportformuläret — samma vita box som panel/
   // föreningskortet, med en tydlig rubrik till vänster.
   formStack: { display: "flex", flexDirection: "column", gap: 14, marginBottom: 16 },
-  formSectionBox: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 16, display: "flex", flexDirection: "column", gap: 12 },
+  formSectionBox: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20, display: "flex", flexDirection: "column", gap: 12, boxShadow: "inset 0 2px 0 #C9A046" },
   formSectionHead: { display: "flex", alignItems: "center", gap: 9 },
-  formSectionTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 17, fontWeight: 600, margin: 0, color: "#1C1915", letterSpacing: 0.2 },
+  formSectionTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 23, fontWeight: 600, margin: 0, color: "#1C1915", letterSpacing: 0, lineHeight: 1.15 },
   // Delavsnitt inuti en sektion (t.ex. radiatorkrets under undercentralen) —
   // en ljus inramad box med en tydlig underrubrik.
   formSubBox: { background: "#FFFCF6", border: "1px solid #E8DFCD", borderRadius: 6, padding: 12, display: "flex", flexDirection: "column", gap: 10 },
   formSubTitle: { fontSize: 13, fontWeight: 700, color: "#86641F", letterSpacing: 0.2 },
 
   cardGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 },
-  taskCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 6 },
+  taskCard: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 14, display: "flex", flexDirection: "column", gap: 6, boxShadow: "inset 0 2px 0 #C9A046" },
   taskCardTop: { display: "flex", justifyContent: "space-between", alignItems: "center" },
-  categoryTag: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: "#5D564B", background: "#F6F1E6", padding: "3px 7px", borderRadius: 4 },
+  categoryTag: { fontSize: 12, textTransform: "uppercase", letterSpacing: 0.6, color: "#5D564B", background: "#F6F1E6", padding: "3px 7px", borderRadius: 4, fontFamily: "'Inter', sans-serif" },
   miniDelete: { border: "none", background: "transparent", color: "#756B5B", fontSize: 18, lineHeight: 1, padding: 2 },
-  taskCardTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 15.5, fontWeight: 600 },
+  taskCardTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontWeight: 600, lineHeight: 1.15 },
   taskCardProp: { fontSize: 12, color: "#5D564B" },
   taskCardMeta: { fontSize: 11.5, color: "#756B5B" },
   taskCardFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
 
   stampBadge: { border: "2px solid", borderRadius: 6, padding: "4px 8px", textAlign: "center", transform: "rotate(-2deg)" },
-  stampBadgeLabel: { fontSize: 9, fontFamily: "'IBM Plex Mono', monospace", letterSpacing: 0.5 },
-  stampBadgeDate: { fontSize: 12.5, fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 },
+  stampBadgeLabel: { fontSize: 9, fontFamily: "'Inter', sans-serif", letterSpacing: 0.5 },
+  stampBadgeDate: { fontSize: 12.5, fontFamily: "'Inter', sans-serif", fontWeight: 600 },
 
-  stampBtn: { background: "#0D0C0A", color: "#F6F1E6", border: "none", borderRadius: 6, padding: "8px 12px", fontSize: 12.5, fontWeight: 600 },
+  stampBtn: { background: "#0D0C0A", color: "#F6F1E6", border: "none", borderRadius: 4, padding: "8px 12px", fontSize: 12.5, fontWeight: 600, minHeight: 38 },
 
   checklistStack: { display: "flex", flexDirection: "column", gap: 12 },
-  checklistCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: 16 },
-  checklistCardPending: { background: "#FFFDF3", border: "1.5px solid #F0E4A8", borderRadius: 8, padding: 16 },
-  checklistCardInvoiced: { background: "#F5FBF6", border: "1.5px solid #C3E4C6", borderRadius: 8, padding: 16 },
-  checklistCardCancelled: { background: "#FEF6F5", border: "1.5px solid #F0C7C4", borderRadius: 8, padding: 16 },
+  checklistCard: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20, boxShadow: "inset 0 2px 0 #C9A046" },
+  checklistCardPending: { background: "#FFFDF3", border: "1.5px solid #F0E4A8", borderRadius: 6, padding: 16 },
+  checklistCardInvoiced: { background: "#F5FBF6", border: "1.5px solid #C3E4C6", borderRadius: 6, padding: 16 },
+  checklistCardCancelled: { background: "#FEF6F5", border: "1.5px solid #F0C7C4", borderRadius: 6, padding: 16 },
   cancelPanel: { marginTop: 12, paddingTop: 12, borderTop: "1px dashed #DDD2BD" },
   dangerZone: { marginTop: 40, paddingTop: 16, borderTop: "1px solid #E8DFCD", textAlign: "center" },
   linkDangerBtn: { background: "transparent", border: "none", color: "#A62F1E", fontSize: 12.5, fontWeight: 600, padding: "0 4px" },
   checklistHead: { display: "flex", justifyContent: "space-between", gap: 10 },
   runBox: { marginTop: 12, paddingTop: 12, borderTop: "1px dashed #DDD2BD", display: "flex", flexDirection: "column", gap: 8 },
   docRow: { display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", background: "#FFFCF6", border: "1px solid #E8DFCD", borderRadius: 6 },
-  docIcon: { flexShrink: 0, fontFamily: "'Oswald', sans-serif", fontSize: 10, fontWeight: 600, letterSpacing: 0.5, color: "#5D564B", background: "#F6F1E6", border: "1px solid #DDD2BD", borderRadius: 4, padding: "3px 6px" },
+  docIcon: { flexShrink: 0, fontFamily: "'Inter', sans-serif", fontSize: 10, fontWeight: 600, letterSpacing: 0.5, color: "#5D564B", background: "#F6F1E6", border: "1px solid #DDD2BD", borderRadius: 4, padding: "3px 6px" },
   docNameBtn: { flex: 1, minWidth: 0, textAlign: "left", background: "transparent", border: "none", padding: 0, color: "#86641F", fontSize: 13.5, fontWeight: 600, textDecoration: "underline", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   docMeta: { flexShrink: 0, fontSize: 11.5, color: "#756B5B", whiteSpace: "nowrap" },
   docDelBtn: { flexShrink: 0, background: "transparent", border: "none", color: "#756B5B", fontSize: 13, padding: "2px 6px", borderRadius: 4 },
@@ -8703,19 +8715,19 @@ const S = {
   historyRow: { fontSize: 11.5, color: "#756B5B", marginTop: 10 },
 
   issueFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, flexWrap: "wrap", gap: 8 },
-  issueCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: "10px 12px" },
+  issueCard: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: "14px 16px" },
   issueRow: { display: "flex", alignItems: "center", gap: 10, cursor: "pointer" },
   issueChevron: { fontSize: 12, color: "#756B5B", transition: "transform .15s ease", width: 12, flexShrink: 0 },
-  issueTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 15, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  issueMeta: { fontSize: 11.5, color: "#5D564B", marginTop: 1 },
+  issueTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 21, fontWeight: 600, whiteSpace: "normal", overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.3 },
+  issueMeta: { fontSize: 13, color: "#5D564B", marginTop: 1 },
   issueDetails: { marginTop: 10, paddingTop: 10, borderTop: "1px solid #E8DFCD" },
-  felanmalanBtn: { background: "transparent", color: "#86641F", border: "1px solid #86641F", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
+  felanmalanBtn: { background: "#FFFCF6", color: "#86641F", border: "1px solid #86641F", borderRadius: 4, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, minHeight: 38 },
   statusRow: { display: "flex", gap: 6 },
-  statusPill: { border: "1px solid #DDD2BD", background: "#FFFCF6", borderRadius: 14, padding: "5px 11px", fontSize: 11.5, color: "#5D564B" },
+  statusPill: { border: "1px solid #DDD2BD", background: "#FFFCF6", borderRadius: 4, padding: "4px 10px", fontSize: 13, color: "#5D564B" },
   statusPillActive: { background: "#0D0C0A", color: "#F6F1E6", borderColor: "#0D0C0A" },
 
-  secondaryBtn: { background: "transparent", color: "#5D564B", border: "1px solid #DDD2BD", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
-  secondaryBtnSmall: { background: "transparent", color: "#5D564B", border: "1px solid #DDD2BD", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
+  secondaryBtn: { background: "#FFFCF6", color: "#1C1915", border: "1px solid #DDD2BD", borderRadius: 4, padding: "9px 14px", fontSize: 14.5, fontWeight: 500, minHeight: 44 },
+  secondaryBtnSmall: { background: "#FFFCF6", color: "#1C1915", border: "1px solid #DDD2BD", borderRadius: 4, padding: "7px 12px", fontSize: 12.5, fontWeight: 500, minHeight: 38 },
   linkBtn: { background: "transparent", border: "none", color: "#86641F", fontSize: 12.5, fontWeight: 600, padding: "4px 0", textAlign: "left" },
   filterRow: { display: "flex", gap: 6, marginBottom: 12 },
   sortFilterBar: {
@@ -8723,9 +8735,9 @@ const S = {
     flexWrap: "wrap",
     gap: 14,
     alignItems: "flex-end",
-    background: "#FFFFFF",
+    background: "#FFFCF6",
     border: "1px solid #DDD2BD",
-    borderRadius: 8,
+    borderRadius: 6,
     padding: "12px 14px",
     marginBottom: 16,
   },
@@ -8737,12 +8749,12 @@ const S = {
   },
   sortFilterField: { display: "flex", flexDirection: "column", gap: 4, minWidth: 160 },
   sortFilterLabel: { fontSize: 10.5, color: "#5D564B", textTransform: "uppercase", letterSpacing: 0.5 },
-  sortFilterSelect: { border: "1px solid #DDD2BD", borderRadius: 6, padding: "7px 9px", fontSize: 13, color: "#1C1915", background: "#FFFCF6" },
+  sortFilterSelect: { border: "1px solid #C9BB9F", borderRadius: 4, padding: "7px 9px", fontSize: 14, color: "#1C1915", background: "#FFFFFF", minHeight: 40 },
   summaryTable: { borderCollapse: "collapse", width: "100%", fontSize: 13 },
   summaryTh: { textAlign: "left", padding: "6px 12px 6px 0", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: "#5D564B", borderBottom: "1.5px solid #1C1915" },
   summaryTd: { padding: "8px 12px 8px 0", borderBottom: "1px solid #DDD2BD", fontWeight: 500 },
-  summaryCard: { border: "1px solid #E8DFCD", borderRadius: 8, padding: "12px 14px", background: "#FFFCF6" },
-  summaryCardName: { fontFamily: "'Oswald', sans-serif", fontSize: 16, fontWeight: 600, marginBottom: 8 },
+  summaryCard: { border: "1px solid #E8DFCD", borderRadius: 6, padding: "12px 14px", background: "#FFFCF6" },
+  summaryCardName: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontWeight: 600, marginBottom: 8, lineHeight: 1.15 },
   summaryChips: { display: "flex", flexWrap: "wrap", gap: 8 },
   summaryRow: { display: "flex", flexDirection: "column", gap: 2, padding: "9px 0" },
   summaryRowName: { fontSize: 15, fontWeight: 600 },
@@ -8750,9 +8762,9 @@ const S = {
   matrix: { width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: 12 },
   matrixTh: {
     padding: "4px 3px",
-    fontSize: 10,
+    fontSize: 9.5,
     textTransform: "uppercase",
-    letterSpacing: 0.2,
+    letterSpacing: 0,
     color: "#5D564B",
     borderBottom: "1.5px solid #1C1915",
     verticalAlign: "bottom",
@@ -8768,12 +8780,12 @@ const S = {
     wordBreak: "break-word",
   },
   summaryChip: { display: "flex", alignItems: "baseline", gap: 6, background: "#FFFFFF", border: "1px solid #E8DFCD", borderRadius: 6, padding: "6px 10px" },
-  summaryChipValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 16, fontWeight: 600 },
+  summaryChipValue: { fontFamily: "'Inter', sans-serif", fontSize: 16, fontWeight: 600 },
   summaryChipLabel: { fontSize: 12, color: "#5D564B" },
 
   typeTag: {
     marginLeft: 10,
-    fontSize: 10.5,
+    fontSize: 12,
     fontWeight: 600,
     textTransform: "uppercase",
     letterSpacing: 0.5,
@@ -8783,10 +8795,11 @@ const S = {
     borderRadius: 4,
     padding: "2px 8px",
     verticalAlign: "middle",
+    fontFamily: "'Inter', sans-serif",
   },
   propertyTag: {
     marginLeft: 10,
-    fontSize: 10.5,
+    fontSize: 12,
     fontWeight: 600,
     color: "#86641F",
     background: "#F3ECDD",
@@ -8794,9 +8807,10 @@ const S = {
     borderRadius: 4,
     padding: "2px 8px",
     verticalAlign: "middle",
+    fontFamily: "'Inter', sans-serif",
   },
   kallaTag: {
-    fontSize: 10.5,
+    fontSize: 12,
     fontWeight: 600,
     textTransform: "uppercase",
     letterSpacing: 0.5,
@@ -8806,10 +8820,11 @@ const S = {
     borderRadius: 4,
     padding: "2px 8px",
     whiteSpace: "nowrap",
+    fontFamily: "'Inter', sans-serif",
   },
   orderNumberTag: {
-    fontFamily: "'IBM Plex Mono', monospace",
-    fontSize: "0.85em",
+    fontFamily: "'Inter', sans-serif",
+    fontSize: 12,
     fontWeight: 600,
     color: "#86641F",
     marginRight: 2,
@@ -8825,7 +8840,7 @@ const S = {
     marginBottom: 4,
   },
   orderNumberPreviewLabel: { fontSize: 11.5, color: "#5D564B", textTransform: "uppercase", letterSpacing: 0.5 },
-  orderNumberPreviewValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 17, fontWeight: 700, color: "#86641F" },
+  orderNumberPreviewValue: { fontFamily: "'Inter', sans-serif", fontSize: 17, fontWeight: 700, color: "#86641F" },
   bilRow: { display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" },
   bilStepper: { display: "flex", alignItems: "center", gap: 10 },
   bilStepBtn: {
@@ -8841,7 +8856,7 @@ const S = {
   bilCount: { fontSize: 13.5, fontWeight: 600, minWidth: 56, textAlign: "center" },
   kpiRow: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 14 },
   kpiBlock: { textAlign: "center" },
-  kpiValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 22, fontWeight: 600, color: "#1C1915" },
+  kpiValue: { fontFamily: "'Inter', sans-serif", fontSize: 22, fontWeight: 600, color: "#1C1915" },
   kpiLabel: { fontSize: 11.5, color: "#5D564B", marginTop: 4 },
   kpiDivider: { height: 1, background: "#DDD2BD", margin: "18px 0" },
 
@@ -8852,17 +8867,17 @@ const S = {
 
   // Föreningsvyn: kort per förening med dess fastigheter under sig.
   hint: { fontSize: 11.5, color: "#756B5B", marginTop: 4, fontWeight: 400, lineHeight: 1.45 },
-  orgCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 },
+  orgCard: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 14, display: "flex", flexDirection: "column", gap: 10, boxShadow: "inset 0 2px 0 #C9A046" },
   orgCardHead: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" },
-  orgCardName: { fontFamily: "'Oswald', sans-serif", fontSize: 15.5, fontWeight: 600 },
+  orgCardName: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontWeight: 600, lineHeight: 1.15 },
   orgPropRow: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, background: "#F9F4EA", border: "1px solid #E8DFCD", borderRadius: 6, padding: "8px 10px" },
 
-  entryRow: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: "10px 14px" },
-  invoicedTag: { marginLeft: 8, fontSize: 10, textTransform: "uppercase", letterSpacing: 0.5, color: "#2F6B47", border: "1px solid #2F6B47", borderRadius: 4, padding: "1px 6px" },
+  entryRow: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: "10px 14px" },
+  invoicedTag: { marginLeft: 8, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5, color: "#2F6B47", border: "1px solid #2F6B47", borderRadius: 4, padding: "1px 6px", fontFamily: "'Inter', sans-serif" },
   adjustRow: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#5D564B", fontWeight: 500 },
   adjustInput: { width: 72, border: "1px solid #DDD2BD", borderRadius: 6, padding: "6px 8px", fontSize: 13, background: "#FFFCF6" },
 
-  invoiceDoc: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 28, maxWidth: 640, margin: "0 auto" },
+  invoiceDoc: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 6, padding: 28, maxWidth: 640, margin: "0 auto" },
   invoiceHeader: { display: "flex", alignItems: "center", gap: 14, marginBottom: 24, paddingBottom: 16, borderBottom: "2px solid #1C1915" },
   invoiceLogo: { height: 44, width: "auto", flexShrink: 0 },
   invoiceMetaGrid: { display: "grid", gridTemplateColumns: "1.4fr 0.8fr 1.4fr", gap: 16, marginBottom: 22 },
@@ -8871,7 +8886,7 @@ const S = {
   invoiceTable: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
   invoiceTh: { textAlign: "left", borderBottom: "1.5px solid #1C1915", padding: "6px 8px", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: "#5D564B" },
   invoiceTd: { borderBottom: "1px solid #DDD2BD", padding: "10px 8px" },
-  invoiceTotal: { textAlign: "right", fontFamily: "'IBM Plex Mono', monospace", fontSize: 18, fontWeight: 600, marginTop: 16 },
+  invoiceTotal: { textAlign: "right", fontFamily: "'Inter', sans-serif", fontSize: 18, fontWeight: 600, marginTop: 16 },
 
   errorBar: { position: "fixed", bottom: 0, left: 0, right: 0, background: "#A62F1E", color: "#fff", textAlign: "center", padding: "10px 12px", fontSize: 13, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 },
   retryBtn: { background: "#fff", color: "#A62F1E", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 12.5, fontWeight: 700 },
@@ -8883,9 +8898,9 @@ const S = {
     background: "#0D0C0A",
     color: "#F6F1E6",
     padding: "10px 18px",
-    borderRadius: 8,
+    borderRadius: 4,
     fontSize: 13,
-    fontFamily: "'IBM Plex Mono', monospace",
+    fontFamily: "'Inter', sans-serif",
     boxShadow: "0 6px 20px rgba(0,0,0,0.25)",
     animation: "fk-rise .2s ease",
   },

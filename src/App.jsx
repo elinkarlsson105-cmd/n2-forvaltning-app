@@ -1355,6 +1355,8 @@ function AuthenticatedApp({ session }) {
     { id: "arenden", label: "Ärenden" },
     { id: "felanmalan", label: "Felanmälan" },
     { id: "tillaggstjanst", label: "Tilläggstjänster" },
+    // Egen app i public/besiktning.html. Den delar inloggning och databas med N2-appen.
+    { id: "besiktning", label: "Besiktning", href: "/besiktning.html" },
     { id: "debitering", label: "Debitering" },
     { id: "driftrapporter", label: "Driftrapporter" },
     { id: "backup", label: "Backup" },
@@ -1443,7 +1445,8 @@ function AuthenticatedApp({ session }) {
                         type="button"
                         className="fk-tab-btn"
                         onClick={() => {
-                          setTab(t.id);
+                          if (t.href) window.location.assign(t.href);
+                          else setTab(t.id);
                           setMenuOpen(false);
                         }}
                         style={{ ...S.menuItem, ...(tab === t.id ? S.menuItemActive : {}) }}
@@ -1461,7 +1464,7 @@ function AuthenticatedApp({ session }) {
                 <button
                   key={t.id}
                   className="fk-tab-btn"
-                  onClick={() => setTab(t.id)}
+                  onClick={() => (t.href ? window.location.assign(t.href) : setTab(t.id))}
                   style={{ ...S.tabBtn, ...(tab === t.id ? S.tabBtnActive : {}) }}
                 >
                   {t.label}

@@ -7237,14 +7237,22 @@ function GraddagarPanel({ state, setState, org, notify }) {
   const noTemp = ended.filter((ym) => filledIn(ym) && source[ym].hamtad && source[ym].temp == null);
   const toFetch = [...empty, ...noTemp];
   const tempsOf = (ym) => (filledIn(ym) && !draft[ym] ? manadstemp(source[ym], ym) : null);
+  // Månaden mot normalåret: graddagarna i procent, och skillnaden i grader inom parentes.
+  // På sommaren är graddagarna så få att procenten inte säger något.
   const weatherOf = (ym) => {
+    if (!filledIn(ym) || draft[ym]) return null;
+    const pct = isSummer(ym) ? null : pctDiff(Number(source[ym].faktisk), Number(source[ym].normal));
     const t = tempsOf(ym);
-    if (!t) return null;
-    const diff = round1(t.faktisk - t.normal);
-    if (Math.abs(diff) < 0.5) return { text: "Ungefär som normalt", color: "#5D564B" };
-    return diff < 0
-      ? { text: `${fmtNum(-diff, 1)} ${diff === -1 ? "grad" : "grader"} kallare än normalt`, color: "#2A5B8C" }
-      : { text: `${fmtNum(diff, 1)} ${diff === 1 ? "grad" : "grader"} varmare än normalt`, color: "#A34A12" };
+    const diff = t ? round1(t.faktisk - t.normal) : null;
+    if (pct == null && diff == null) return null;
+    const size = pct == null ? null : Math.round(pct);
+    const cold = size ? size > 0 : diff < 0;
+    const level = size === 0 || (size == null && diff === 0);
+    return {
+      pct: size == null ? "–" : size === 0 ? "0 %" : `${size > 0 ? "+" : "−"}${Math.abs(size)} %`,
+      grader: diff == null ? "" : diff === 0 ? "(som normalt)" : `(${fmtNum(Math.abs(diff), 1)}° ${diff < 0 ? "kallare" : "varmare"})`,
+      color: level ? "#5D564B" : cold ? "#2A5B8C" : "#A34A12",
+    };
   };
   const statusOf = (ym) => {
     if (ym === thisMonthISO()) return "Månaden är inte slut";
@@ -7330,9 +7338,9 @@ function GraddagarPanel({ state, setState, org, notify }) {
               <thead>
                 <tr style={{ textAlign: "left", color: "#5D564B" }}>
                   <th style={{ padding: "4px 8px 4px 0" }}>Månad</th>
+                  <th style={{ padding: "4px 6px" }}>Mot normalår</th>
                   <th style={{ padding: "4px 6px" }}>Faktiska</th>
                   <th style={{ padding: "4px 6px" }}>Normalår</th>
-                  <th><span className="fk-sr">Hämta</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -7341,8 +7349,18 @@ function GraddagarPanel({ state, setState, org, notify }) {
                     <td style={{ padding: "6px 8px 6px 0" }}>
                       {monthLabel(ym)}
                       <div style={{ fontSize: 12, color: fromStation(ym) ? "#2F6B47" : "#5D564B" }}>{statusOf(ym)}</div>
+                    </td>
+                    <td style={{ padding: "4px 6px" }}>
                       {weatherOf(ym) && (
-                        <div style={{ fontSize: 12.5, fontWeight: 600, color: weatherOf(ym).color }}>{weatherOf(ym).text}</div>
+                        <div style={{ whiteSpace: "nowrap" }}>
+                          <div style={{ fontSize: 15, fontWeight: 600, color: weatherOf(ym).color }}>{weatherOf(ym).pct}</div>
+                          <div style={{ fontSize: 12, color: "#5D564B" }}>{weatherOf(ym).grader}</div>
+                        </div>
+                      )}
+                      {ended.includes(ym) && (!fromStation(ym) || noTemp.includes(ym)) && (
+                        <button type="button" style={S.stampBtn} className="fk-btn" aria-label={`Hämta ${monthLabel(ym)}`} disabled={!!busy} onClick={() => fetchMonths(ym, [ym])}>
+                          {busy === ym ? "…" : "Hämta"}
+                        </button>
                       )}
                     </td>
                     {["faktisk", "normal"].map((field) => (
@@ -7358,17 +7376,10 @@ function GraddagarPanel({ state, setState, org, notify }) {
                           onChange={(e) => setValue(ym, field, e.target.value)}
                         />
                         {tempsOf(ym) && (
-                          <div style={{ fontSize: 12, color: "#5D564B", marginTop: 3, whiteSpace: "nowrap" }}>{fmtTemp(tempsOf(ym)[field])}</div>
+                          <div style={{ fontSize: 12, color: "#5D564B", marginTop: 3, whiteSpace: "nowrap" }}>({fmtTemp(tempsOf(ym)[field])})</div>
                         )}
                       </td>
                     ))}
-                    <td style={{ padding: "4px 0 4px 6px", textAlign: "right" }}>
-                      {ended.includes(ym) && (!fromStation(ym) || noTemp.includes(ym)) && (
-                        <button type="button" style={S.stampBtn} className="fk-btn" aria-label={`Hämta ${monthLabel(ym)}`} disabled={!!busy} onClick={() => fetchMonths(ym, [ym])}>
-                          {busy === ym ? "…" : "Hämta"}
-                        </button>
-                      )}
-                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -7376,7 +7387,8 @@ function GraddagarPanel({ state, setState, org, notify }) {
           </div>
           <div style={{ ...S.rowSub, marginTop: 8 }}>
             Graddagar är hur många grader under 17 varje dygn var, hopräknat för månaden. Fler graddagar betyder
-            kallare väder och mer värme. Under siffran står månadens medeltemperatur.
+            kallare väder och mer värme, så +6 % betyder att månaden krävde 6 % mer uppvärmning än normalt.
+            Inom parentes står månadens medeltemperatur.
             Allt räknas fram ur SMHI:s öppna temperaturdata. Normalåret är stationens medelvärde
             1991–2020. Du kan också fylla i värden från energibolaget för hand, men blanda inte källor.
             Juni till augusti räknas inte om, eftersom nästan all värme då är varmvatten.
@@ -7846,7 +7858,7 @@ const chartAxis = (points) => {
   for (let v = min; v <= max + step / 1000; v += step) ticks.push(Math.round(v * 1000) / 1000);
   return { min, max, step, ticks };
 };
-const CHART_NOW = "#8F5F00", CHART_BEFORE = "#8A9199", CHART_TEMP = "#2A5B8C";
+const CHART_NOW = "#8F5F00", CHART_BEFORE = "#8A9199", CHART_TEMP = "#2A5B8C", CHART_BAR = "#D3AE62";
 
 // Månadens siffror mot förra månaden och samma månad i fjol, för alla medier.
 function mediaRows(state, allReports, org, report) {
@@ -8206,8 +8218,8 @@ function LockNote({ report }) {
   );
 }
 
-/* Temperaturen ovanför, fjärrvärmen under, med samma månader på samma plats. Två separata
-   axlar i stället för en gemensam, så att skalorna inte går att läsa fel. */
+/* Fjärrvärmen som staplar med temperaturen som linje ovanpå, så att sambandet syns.
+   MWh läses till vänster och °C till höger. Båda skalorna delar rutnät. */
 function VaderGraf({ state, allReports, org, report }) {
   const [hover, setHover] = useState(null);
   const byMonth = new Map(allReports.filter((r) => r.orgId === org.id).map((r) => [r.month, r]));
@@ -8231,28 +8243,27 @@ function VaderGraf({ state, allReports, org, report }) {
   const under = judged.filter((p) => pctDiff(p.mwh, p.want) < -10);
   const noTemp = points.filter((p) => p.mwh != null && p.temp == null);
 
-  const W = 420, H = 300, L = 40, R = 8;
+  const W = 420, H = 250, L = 34, R = 34, T = 26, B = 24;
   const band = (W - L - R) / points.length;
   const x = (i) => L + band * (i + 0.5);
-  const panel = (values, top, bottom) => {
-    const axis = chartAxis(values.map((v) => ({ now: v })));
-    return { axis, y: (v) => top + (1 - (v - axis.min) / (axis.max - axis.min)) * (bottom - top) };
-  };
-  const t = panel(points.map((p) => p.temp), 24, 118);
-  const m = panel(points.flatMap((p) => [p.mwh, p.want]), 156, 276);
+  const maxMwh = Math.max(...points.flatMap((p) => [p.mwh, p.want]).filter((v) => v != null), 1);
+  const stepMwh = niceStep(maxMwh * 0.8);
+  const rows = Math.ceil(maxMwh / stepMwh);
+  // Temperaturskalan får lika många steg som MWh, så att linjerna i rutnätet gäller båda.
+  const temps = points.map((p) => p.temp).filter((v) => v != null);
+  const lo = Math.min(...temps, 0), hi = Math.max(...temps, 0);
+  const stepT = [1, 2, 5, 10, 15, 20, 25].find((st) => Math.floor(lo / st) * st + rows * st >= hi) || 25;
+  const minT = Math.floor(lo / stepT) * stepT;
+  const at = (share) => T + (1 - share) * (H - T - B);
+  const yM = (v) => at(v / (rows * stepMwh));
+  const yT = (v) => at((v - minT) / (rows * stepT));
   let pen = false;
   const line = points.map((p, i) => {
     if (p.temp == null) { pen = false; return ""; }
-    const cmd = `${pen ? "L" : "M"}${x(i).toFixed(1)} ${t.y(p.temp).toFixed(1)}`;
+    const cmd = `${pen ? "L" : "M"}${x(i).toFixed(1)} ${yT(p.temp).toFixed(1)}`;
     pen = true;
     return cmd;
   }).join("");
-  const grid = ({ axis, y }) => axis.ticks.map((v) => (
-    <g key={v}>
-      <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={v === 0 ? "#B9AD96" : "#E8DFCD"} strokeWidth="1" />
-      <text x={L - 7} y={y(v) + 4} textAnchor="end" fontSize="11.5" fill="#5D564B">{fmtNum(v, axis.step < 1 ? 1 : 0).replace("-", "−")}</text>
-    </g>
-  ));
   const n = hover ?? points.length - 1;
   const p = points[n];
   const num = (v) => fmtNum(v, Math.abs(v) < 100 ? 1 : 0);
@@ -8268,7 +8279,7 @@ function VaderGraf({ state, allReports, org, report }) {
           {!judged.length ? "Går inte att bedöma än" : over.length || under.length ? "Inte alla månader" : "Ja"}
         </div>
         <div style={{ fontSize: 14, color: "#5D564B", display: "grid", gap: 8 }}>
-          <div>När temperaturen går ner ska staplarna gå upp, och tvärtom.</div>
+          <div>När temperaturlinjen går ner ska staplarna gå upp, och tvärtom.</div>
           {judged.length > 0 && <div>Strecket visar vad vädret borde ha gett, utifrån samma månad i fjol. Går stapeln tydligt över strecket beror det på något annat än kylan.</div>}
           {over.length > 0 && <div style={{ color: "#1C1915" }}><strong>Mer värme än vädret förklarar:</strong> {months(over)}.</div>}
           {under.length > 0 && <div style={{ color: "#1C1915" }}><strong>Mindre värme än väntat:</strong> {months(under)}.</div>}
@@ -8288,30 +8299,37 @@ function VaderGraf({ state, allReports, org, report }) {
               style={{ display: "block", width: "100%", height: "auto", touchAction: "pan-y" }}
               onPointerMove={(e) => {
                 const box = e.currentTarget.getBoundingClientRect();
-                const at = Math.floor((((e.clientX - box.left) / box.width) * W - L) / band);
-                setHover(Math.min(points.length - 1, Math.max(0, at)));
+                const pos = Math.floor((((e.clientX - box.left) / box.width) * W - L) / band);
+                setHover(Math.min(points.length - 1, Math.max(0, pos)));
               }}
               onPointerLeave={() => setHover(null)}
             >
-              <rect x={x(n) - band / 2} y={18} width={band} height={264} fill="#F6F1E6" />
-              <text x={0} y={11} fontSize="12" fontWeight="600" fill="#1C1915">Utetemperatur, °C</text>
-              <text x={0} y={143} fontSize="12" fontWeight="600" fill="#1C1915">Fjärrvärme, MWh</text>
-              {grid(t)}
-              {grid(m)}
-              <path d={line} fill="none" stroke={CHART_TEMP} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+              <rect x={x(n) - band / 2} y={T} width={band} height={H - T - B} fill="#F6F1E6" />
+              <text x={0} y={11} fontSize="12" fontWeight="600" fill="#7A5200">MWh</text>
+              <text x={W} y={11} textAnchor="end" fontSize="12" fontWeight="600" fill={CHART_TEMP}>°C</text>
+              {Array.from({ length: rows + 1 }, (_, i) => (
+                <g key={i}>
+                  <line x1={L} x2={W - R} y1={at(i / rows)} y2={at(i / rows)} stroke={i === 0 ? "#B9AD96" : "#E8DFCD"} strokeWidth="1" />
+                  <text x={L - 6} y={at(i / rows) + 4} textAnchor="end" fontSize="11.5" fill="#5D564B">{fmtNum(i * stepMwh, stepMwh < 1 ? 1 : 0)}</text>
+                  <text x={W - R + 6} y={at(i / rows) + 4} fontSize="11.5" fill="#5D564B">{fmtNum(minT + i * stepT, 0).replace("-", "−")}</text>
+                </g>
+              ))}
               {points.map((q, i) => (
                 <g key={q.ym}>
-                  {q.temp != null && <circle cx={x(i)} cy={t.y(q.temp)} r={i === n ? 5 : 4} fill={CHART_TEMP} stroke="#FFFCF6" strokeWidth="2" />}
-                  {q.mwh > 0 && <rect x={x(i) - 9} y={m.y(q.mwh)} width="18" height={m.y(0) - m.y(q.mwh)} rx="2" fill={CHART_NOW} />}
-                  {q.want != null && <line x1={x(i) - 13} x2={x(i) + 13} y1={m.y(q.want)} y2={m.y(q.want)} stroke="#FFFCF6" strokeWidth="6" />}
-                  {q.want != null && <line x1={x(i) - 13} x2={x(i) + 13} y1={m.y(q.want)} y2={m.y(q.want)} stroke="#1C1915" strokeWidth="2.5" />}
+                  {q.mwh > 0 && <rect x={x(i) - 9} y={yM(q.mwh)} width="18" height={yM(0) - yM(q.mwh)} rx="2" fill={CHART_BAR} />}
+                  {q.want != null && <line x1={x(i) - 12} x2={x(i) + 12} y1={yM(q.want)} y2={yM(q.want)} stroke="#1C1915" strokeWidth="2.5" />}
                   <text x={x(i)} y={H - 6} textAnchor="middle" fontSize="11.5" fill="#5D564B">{monthShort(q.ym)}</text>
                 </g>
               ))}
+              <path d={line} fill="none" stroke="#FFFCF6" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
+              <path d={line} fill="none" stroke={CHART_TEMP} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+              {points.map((q, i) => q.temp != null && (
+                <circle key={q.ym} cx={x(i)} cy={yT(q.temp)} r={i === n ? 5.5 : 4.5} fill={CHART_TEMP} stroke="#FFFCF6" strokeWidth="2" />
+              ))}
             </svg>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 13, color: "#5D564B", margin: "4px 0 6px" }}>
-              {legend({ width: 16, height: 3, borderRadius: 2, background: CHART_TEMP }, "Temperatur")}
-              {legend({ width: 10, height: 12, borderRadius: 2, background: CHART_NOW }, "Fjärrvärme")}
+              {legend({ width: 16, height: 3, borderRadius: 2, background: CHART_TEMP }, "Temperatur, °C (höger)")}
+              {legend({ width: 10, height: 12, borderRadius: 2, background: CHART_BAR }, "Fjärrvärme, MWh (vänster)")}
               {judged.length > 0 && legend({ width: 18, height: 3, background: "#1C1915" }, "Väntat utifrån vädret")}
             </div>
             <div style={{ fontSize: 14, minHeight: 42 }}>

@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500;1,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Färger, typsnitt och kort följer N2:s hemsida: natthimmel, guld och varmt papper. */
-:root{color-scheme:light;--natt:#0d0c0a;--espresso:#1b1712;--guld:#c9a046;--guld-ljus:#e3c272;--guld-mork:#86641f;--bg:#f6f1e6;--bg2:#ede5d5;--kort:#fffcf6;--ink:#1c1915;--dampad:#5d564b;--linje:#ddd2bd;--gron:#2f6b47;--rod:#a62f1e;--brun:#96600a}
+:root{color-scheme:light;--kant:max(20px,2.5vw);--natt:#0d0c0a;--espresso:#1b1712;--guld:#c9a046;--guld-ljus:#e3c272;--guld-mork:#86641f;--bg:#f6f1e6;--bg2:#ede5d5;--kort:#fffcf6;--ink:#1c1915;--dampad:#5d564b;--linje:#ddd2bd;--gron:#2f6b47;--rod:#a62f1e;--brun:#96600a}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -25,19 +25,19 @@ p{margin:0 0 1em}
 button{font:inherit;color:inherit;cursor:pointer}
 
 header{background:var(--natt);border-bottom:1px solid rgba(201,160,70,.28)}
-.topp{max-width:1080px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.topp{max-width:calc(1600px + 2*var(--kant));margin:0 auto;padding:12px var(--kant);display:flex;align-items:center;justify-content:space-between;gap:16px}
 .topp a{display:flex;min-height:44px;align-items:center}
 .topp img{display:block;height:38px;width:auto}
 #synk{color:#cfc5b3;font-size:13px;text-align:right}
 
-.hero{background:linear-gradient(180deg,var(--natt),var(--espresso));color:#f6efe1;padding:28px 20px 36px}
-.hero>div{max-width:1040px;margin:0 auto}
+.hero{background:linear-gradient(180deg,var(--natt),var(--espresso));color:#f6efe1;padding:28px var(--kant) 36px}
+.hero>div{max-width:1600px;margin:0 auto}
 .hero h1{color:#ecd08a;font-size:clamp(36px,6vw,52px);font-style:normal}
 .hero p{color:#cfc5b3;max-width:52ch;margin:8px 0 22px}
-.hero.liten{padding:16px 20px 0}
+.hero.liten{padding:16px var(--kant) 0}
 .hero.liten h1{font-size:28px}
 .hero.liten p{margin:4px 0 14px;font-size:14px}
-.sida{max-width:1080px;margin:0 auto;padding:24px 20px 120px}
+.sida{max-width:calc(1600px + 2*var(--kant));margin:0 auto;padding:24px var(--kant) 120px}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:4px;border:1px solid var(--ink);background:none;font-weight:500;font-size:15px;text-decoration:none;color:var(--ink)}
 .btn.guld{background:linear-gradient(180deg,#e0bd66,#c9a046 55%,#b08734);border-color:#b08734;color:#17120a}
@@ -76,6 +76,7 @@ input[type=date],input[type=time]{appearance:none;-webkit-appearance:none}
 textarea{min-height:92px;resize:vertical;line-height:1.45}
 input:disabled,textarea:disabled,select:disabled{background:transparent;border-color:var(--linje);opacity:1;color:var(--ink);-webkit-text-fill-color:var(--ink)}
 @media(max-width:560px){.falt{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:1200px){.falt{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .ruta{border-top:1px solid var(--linje);margin-top:32px;padding-top:28px}
 
 /* kontroll */

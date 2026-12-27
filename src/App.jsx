@@ -993,6 +993,13 @@ const GLOBAL_CSS = `${FONT_IMPORT}
              tokiga sida vid sida eftersom iOS ritar datumfältet brett. */
           .fk-form-row, .fk-guide-fact { grid-template-columns: 1fr !important; }
         }
+        /* Namnet på delen man är i. Bredvid loggan på bred skärm, på egen rad i mobilen. */
+        .fk-del-namn { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 25px; font-weight: 600; line-height: 1; color: #F6F1E6; border-left: 1px solid rgba(201, 160, 70, 0.55); padding: 8px 0 10px 16px; margin-left: 4px; white-space: nowrap; }
+        .fk-del-rad { display: none; }
+        @media (max-width: 640px) {
+          .fk-del-namn { display: none; }
+          .fk-del-rad { display: block; order: 3; flex-basis: 100%; margin: 0; padding: 10px 0 0; border-left: 0; border-top: 1px solid rgba(201, 160, 70, 0.28); font-size: 21px; }
+        }
         .fk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         @media print {
           body * { visibility: hidden; }
@@ -1780,8 +1787,10 @@ function DriftrapportDel({ state, setState, sub, goTo, actor, notify, saving, la
           <a {...link(DRIFT_PATH)} aria-label="Driftrapport, till listan" style={{ display: "flex" }}>
             <img src="/n2-logo-full-white.png" alt="N2" style={S.headerLogo} />
           </a>
+          <span className="fk-del-namn">Driftrapport</span>
           <div style={S.subtitle}>{savedText(saving, lastSavedAt, "")}</div>
         </div>
+        <span className="fk-del-namn fk-del-rad" aria-hidden="true">Driftrapport</span>
         <nav style={S.ownNav}>
           <a {...link("/")} style={S.ownNavLink}>N2-appen</a>
           <button type="button" onClick={() => supabase.auth.signOut()} style={S.logoutBtn} className="fk-btn">

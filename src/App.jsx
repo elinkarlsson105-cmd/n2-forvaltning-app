@@ -240,6 +240,9 @@ const normalizeOrganization = (o) => ({
   // ligger färdiga i varje ny rapport. null = inte ifyllt ännu.
   // { waterMeters: [{ id, nr, namn, plats }], elMeters: [...], ucNr, ucPlats, dolda: ["exp"] }
   matare: o.matare || null,
+  // Förbrukning per månad från leverantörerna, för tiden före egna avläsningar.
+  // { "2026-01": { mwh, m3, water, el } }. Se withHistory().
+  historik: o.historik || {},
 });
 
 const startDatumFor = (state, propertyId) => {
@@ -420,6 +423,7 @@ function previousMeter(allReports, report, kind, meter, index) {
 const differentNr = (a, b) => !!a && !!b && a !== b;
 
 function meterConsumption(allReports, report, kind, meter, index) {
+  if (report.last) return report.last[kind]?.[index] ?? null;
   if (!meter || meter.value == null) return null;
   const match = previousMeter(allReports, report, kind, meter, index);
   if (!match) return null;
@@ -437,6 +441,7 @@ function metersTotalConsumption(allReports, report, kind) {
     const c = meterConsumption(allReports, report, kind, m, i);
     if (c != null) sum = (sum || 0) + c;
   });
+  if (sum == null) sum = (report.last || report).hist?.[kind] ?? null;
   return sum == null ? null : Math.round(sum * 100) / 100;
 }
 
@@ -562,6 +567,7 @@ function klimatForMonth(state, org, ym) {
 
 // Hittar samma förenings rapport för samma månad föregående år (för jämförelser).
 function reportPrevYear(allReports, report) {
+  if (report.last) return report.last.ifjol;
   const [y, m] = report.month.split("-");
   const target = `${Number(y) - 1}-${m}`;
   return allReports.find((r) => r.orgId === report.orgId && r.month === target) || null;
@@ -584,8 +590,9 @@ function reportPrevYear(allReports, report) {
 // Returnerar null om ingen av källorna ger något värde att räkna på.
 function dhEffective(allReports, report) {
   if (!report) return null;
+  if (report.last) return report.last.kpis && { mwh: report.last.kpis.mwh, m3: report.last.kpis.m3 };
   const mwh = report.dhMwh != null ? report.dhMwh : utilityConsumption(allReports, report, "dhMeterMwh");
-  if (mwh == null) return null;
+  if (mwh == null) return report.hist?.mwh != null ? { mwh: report.hist.mwh, m3: report.hist.m3 } : null;
   const m3 = report.dhM3 != null ? report.dhM3 : utilityConsumption(allReports, report, "dhMeterM3");
   return { mwh, m3 };
 }
@@ -602,6 +609,7 @@ function varmvattenBas(allReports, org) {
 }
 
 function dhKpis(state, allReports, org, report) {
+  if (report.last) return report.last.kpis;
   const eff = dhEffective(allReports, report);
   if (!eff) return null;
   const { mwh, m3 } = eff;
@@ -624,6 +632,72 @@ function dhKpis(state, allReports, org, report) {
     korr,
     kwhm2: atemp ? (mwh * 1000) / atemp : null,
     kwhm2Korr: korr != null && atemp ? (korr * 1000) / atemp : null,
+  };
+}
+
+// Rapporterna plus föreningarnas historik, så att jämförelsen med i fjol fungerar
+// innan det finns ett års egna avläsningar. En månad utan rapport blir en post med
+// historik: true. En månad med rapport använder historiken bara där rapporten
+// själv saknar förbrukning, vilket är fallet vid den allra första avläsningen.
+function withHistory(state) {
+  const reports = state.utilityReports || [];
+  return (state.organizations || []).reduce((all, org) => {
+    const rows = Object.entries(org.historik || {});
+    if (!rows.length) return all;
+    const histOf = ({ mwh = null, m3 = null, water = null, el = null }) => ({ mwh, m3, waterMeters: water, elMeters: el });
+    const own = new Set(reports.filter((r) => r.orgId === org.id).map((r) => r.month));
+    return [
+      ...all.map((r) => (r.orgId === org.id && org.historik[r.month] ? { ...r, hist: histOf(org.historik[r.month]) } : r)),
+      ...rows
+        .filter(([month]) => !own.has(month))
+        .map(([month, h]) => ({ id: `historik-${org.id}-${month}`, orgId: org.id, month, historik: true, waterMeters: [], elMeters: [], hist: histOf(h) })),
+    ];
+  }, reports);
+}
+
+/* Låsta rapporter. En klarmarkerad rapport bär med sig det som räknades fram vid
+   klarmarkeringen (report.last), även jämförelsemånaden i fjol. Funktionerna ovan
+   läser därifrån, så att ändrade graddagar, yta, varmvatten eller andra månader
+   inte slår igenom på en rapport som redan kan vara skickad. Vid upplåsning tas
+   underlaget bort och räknas fram på nytt vid nästa klarmarkering. */
+function lockedValues(state, org, report) {
+  const all = withHistory(state);
+  const own = (r) => ({
+    hist: r.hist || null,
+    kpis: dhKpis(state, all, org, r),
+    waterMeters: (r.waterMeters || []).map((m, i) => meterConsumption(all, r, "waterMeters", m, i)),
+    elMeters: (r.elMeters || []).map((m, i) => meterConsumption(all, r, "elMeters", m, i)),
+  });
+  const y = reportPrevYear(all, report);
+  return {
+    ...own(all.find((r) => r.id === report.id) || report),
+    datum: todayISO(),
+    ifjol: y && {
+      id: y.id, orgId: y.orgId, month: y.month,
+      waterMeters: y.waterMeters || [], elMeters: y.elMeters || [],
+      last: { ...own(y), ifjol: null },
+    },
+  };
+}
+
+// Körs vid varje sparning. Rapporter som klarmarkerats innan låsningen fanns låses
+// med läget FÖRE den ändring som just sparas.
+function lockReports(prev, next) {
+  if (!next?.utilityReports?.some((r) => !!r.klar !== !!r.last)) return next;
+  const before = new Map((prev?.utilityReports || []).map((r) => [r.id, r]));
+  return {
+    ...next,
+    utilityReports: next.utilityReports.map((r) => {
+      if (!!r.klar === !!r.last) return r;
+      if (!r.klar) {
+        const { last, ...open } = r;
+        return open;
+      }
+      const old = before.get(r.id);
+      const [base, source] = old?.klar ? [prev, old] : [next, r];
+      const org = (base.organizations || []).find((o) => o.id === r.orgId);
+      return org ? { ...r, last: lockedValues(base, org, source) } : r;
+    }),
   };
 }
 
@@ -671,7 +745,7 @@ function dhDeviations(state, allReports, org) {
   // ett korrigerat värde med ett okorrigerat.
   const dKorr = pctDiff(now.korr, prev?.korr);
   const dEnergi = dKorr ?? pctDiff(now.mwh, prev?.mwh);
-  if (dEnergi != null && dEnergi > 10) {
+  if (dEnergi != null && dEnergi > VARNINGSGRANS.heat) {
     warnings.push(
       `Fjärrvärmen är ${fmtNum(dEnergi, 0)} % högre än samma månad föregående år${dKorr != null ? " (normalårskorrigerat)" : ""} — kontroll rekommenderas.`
     );
@@ -679,20 +753,20 @@ function dhDeviations(state, allReports, org) {
   // Q/W = m³/MWh. STIGANDE Q/W = mer fjärrvärmevatten per levererad MWh
   // = sämre avkylning. Sjunkande Q/W är alltså en förbättring.
   const dQw = pctDiff(now.qw, prev?.qw);
-  if (dQw != null && dQw > 10) {
+  if (dQw != null && dQw > VARNINGSGRANS.cooling) {
     warnings.push(
-      `Q/W har stigit från ${fmtNum(prev.qw)} till ${fmtNum(now.qw)} (avkylning ${fmtNum(dT(prev.qw), 0)} → ${fmtNum(dT(now.qw), 0)} °C) — sämre avkylning. Kontrollera returtemperatur och värmekurva.`
+      `Fjärrvärmen tas till vara sämre än i fjol. Avkylningen är ${fmtNum(dT(now.qw), 0)} °C, mot ${fmtNum(dT(prev.qw), 0)} °C i fjol (Q/W ${fmtNum(now.qw)} mot ${fmtNum(prev.qw)}). Kontrollera returtemperatur och värmekurva.`
     );
   }
   if (dQw != null && dQw < -10) {
     infos.push(
-      `Q/W har sjunkit från ${fmtNum(prev.qw)} till ${fmtNum(now.qw)} (avkylning ${fmtNum(dT(prev.qw), 0)} → ${fmtNum(dT(now.qw), 0)} °C) — bättre energiutnyttjande i värmesystemet.`
+      `Fjärrvärmen tas till vara bättre än i fjol. Avkylningen är ${fmtNum(dT(now.qw), 0)} °C, mot ${fmtNum(dT(prev.qw), 0)} °C i fjol.`
     );
   }
   if (!now.klimat) {
     infos.push("Graddagar saknas för månaden — normalårskorrigering kunde inte göras. Fyll i dem under Inställningar.");
   }
-  if (!(orgAtemp(state, org) > 0)) {
+  if (now.kwhm2 == null) {
     infos.push("Atemp saknas — kWh/m² kan inte räknas. Fyll i Atemp under Redigera förening.");
   }
   return { month: latest.month, warnings, infos };
@@ -877,7 +951,8 @@ function useAppState() {
   // ändras under tiden (t.ex. medan ett mejl skickas).
   const persist = useCallback(
     (update) => {
-      const next = typeof update === "function" ? update(latestState.current) : update;
+      const cur = latestState.current;
+      const next = lockReports(cur, typeof update === "function" ? update(cur) : update);
       setState(next);
       attemptSave(next, false);
     },
@@ -2500,7 +2575,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
                       ["06", "07", "08"].includes(r.month.slice(5, 7)) &&
                       dhEffective(state.utilityReports || [], r) != null
                   );
-                  const bas = varmvattenBas(state.utilityReports || [], selectedOrg);
+                  const bas = varmvattenBas(withHistory(state), selectedOrg);
                   if (auto && sommar.length > 0)
                     return `${bas.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} MWh/mån (auto, snitt av ${sommar.length} sommarmånad${sommar.length > 1 ? "er" : ""})`;
                   if (auto)
@@ -2912,25 +2987,24 @@ function tickDriftItems(state, report, actor) {
   return { state: ticked ? { ...state, checklistRuns: runs } : state, ticked };
 }
 
+const sameTitle = (a, b) => a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
+
+// Checklistorna som är standard, en per namn.
+const standardTemplates = (state) =>
+  state.checklistTemplates
+    .filter((t) => t.standard && t.active !== false)
+    .filter((t, i, all) => all.findIndex((x) => sameTitle(x, t)) === i);
+
 // Checklistor markerade som standard kopieras till varje ny förening. Kommentaren
 // följer inte med, eftersom den gäller föreningen där listan skrevs.
 function standardChecklistsFor(state, propertyId) {
-  const seen = new Set();
-  return state.checklistTemplates
-    .filter((t) => t.standard && t.active !== false)
-    .filter((t) => {
-      const key = t.title.trim().toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .map(({ standard, ...t }) => ({
-      ...t,
-      id: uid(),
-      propertyId,
-      comment: "",
-      items: t.items.map((i) => ({ ...i, id: uid() })),
-    }));
+  return standardTemplates(state).map(({ standard, ...t }) => ({
+    ...t,
+    id: uid(),
+    propertyId,
+    comment: "",
+    items: t.items.map((i) => ({ ...i, id: uid() })),
+  }));
 }
 
 function Checklistor({ state, setState, scopedProps, actor, notify }) {
@@ -2960,18 +3034,19 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
   const missingStandard =
     scopedProps.length === 1
       ? standardChecklistsFor(state, scopedProps[0].id).filter(
-          (t) => !scopedTemplates.some((x) => x.title.trim().toLowerCase() === t.title.trim().toLowerCase())
+          (t) => !scopedTemplates.some((x) => sameTitle(x, t))
         )
       : [];
 
-  const toggleStandard = (tmpl) => {
+  const standards = standardTemplates(state);
+  const setStandard = (tmpl, standard) => {
     setState({
       ...state,
       checklistTemplates: state.checklistTemplates.map((t) =>
-        t.id === tmpl.id ? { ...t, standard: !t.standard } : t
+        t.id === tmpl.id || (!standard && sameTitle(t, tmpl)) ? { ...t, standard } : t
       ),
     });
-    notify(tmpl.standard ? "Checklistan läggs inte längre in i nya föreningar" : "Checklistan läggs in i alla nya föreningar");
+    notify(standard ? "Checklistan läggs in i alla nya föreningar" : "Checklistan läggs inte längre in i nya föreningar");
   };
 
   // Visa/dölj listan över inaktiverade checklistor.
@@ -3350,10 +3425,13 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                   </button>
                 )}
 
-                <label style={{ ...S.checkRow, minHeight: 36, color: "#5D564B" }}>
-                  <input type="checkbox" checked={!!tmpl.standard} onChange={() => toggleStandard(tmpl)} style={S.checkbox} />
-                  Lägg in i nya föreningar
-                </label>
+                {/* Bara för listor som inte redan är standard. */}
+                {!standards.some((t) => sameTitle(t, tmpl)) && (
+                  <label style={{ ...S.checkRow, minHeight: 36, color: "#5D564B" }}>
+                    <input type="checkbox" checked={false} onChange={() => setStandard(tmpl, true)} style={S.checkbox} />
+                    Lägg in i nya föreningar
+                  </label>
+                )}
 
                 {/* Dagsberoende: nedräkning till nästa kontroll. Röd vid mindre än
                     en månad kvar eller när kontrollen är försenad. */}
@@ -3639,6 +3717,18 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
 
       {/* Inaktiverade checklistor — dolda från den aktiva listan, men historiken
           finns kvar och de kan återaktiveras. */}
+      {standards.length > 0 && (
+        <details style={{ ...S.rowSub, marginTop: 14 }}>
+          <summary style={{ cursor: "pointer", padding: "8px 0" }}>Standard i nya föreningar ({standards.length})</summary>
+          {standards.map((t) => (
+            <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "4px 0" }}>
+              {t.title}
+              <button type="button" style={S.linkBtn} className="fk-btn" onClick={() => setStandard(t, false)}>Ta bort som standard</button>
+            </div>
+          ))}
+        </details>
+      )}
+
       {inactiveTemplates.length > 0 && (
         <div style={{ marginTop: 22 }}>
           <button
@@ -7001,12 +7091,13 @@ function FlerarsMatris({ state, allReports, org }) {
   // Årssummor: omräknad energi summeras; Q/W för året = totalt flöde /
   // total FAKTISK energi (fysiskt mått); kWh/m² på omräknad energi.
   const totals = years.map((yy) => {
-    let korr = 0, fakt = 0, m3 = 0, any = false, starred = false;
+    let korr = 0, fakt = 0, m3 = 0, kwhm2 = 0, any = false, starred = false;
     for (let mi = 0; mi < 12; mi++) {
       const k = get(yy, mi);
       if (!k) continue;
       any = true;
       fakt += k.mwh || 0;
+      kwhm2 += k.kwhm2Korr ?? k.kwhm2 ?? 0;
       m3 += k.m3 || 0;
       if (k.korr != null) korr += k.korr;
       else {
@@ -7020,7 +7111,7 @@ function FlerarsMatris({ state, allReports, org }) {
       korr,
       m3,
       qw: fakt > 0 && m3 > 0 ? m3 / fakt : null,
-      kwhm2: orgAtemp(state, org) > 0 && korr > 0 ? (korr * 1000) / orgAtemp(state, org) : null,
+      kwhm2: kwhm2 > 0 ? kwhm2 : null,
     };
   });
 
@@ -7347,12 +7438,14 @@ function DriftGuide({ state, org, scopedProps, goTab }) {
 
   const links = [
     ["Förbrukning", "Du skriver bara mätarställningen. Förbrukningen är skillnaden mot förra månaden, så den första månaden blir en startpunkt utan förbrukning."],
+    ["Ny förening", "Läs av mätarna vid övertagandet och spara det som en första driftrapport. Be leverantörerna om förbrukningen för minst ett år bakåt och fyll i den som historik under Inställningar, så fungerar jämförelsen från start."],
     ["Mätarbyte", "Ändra numret under Inställningar. Den nya mätaren börjar om, och gamla rapporter behåller sitt nummer."],
     ["Fjärrvärme", "Mätarställningen i MWh och m³ ger Q/W, som visar hur väl värmen tas till vara. Lägre är bättre."],
     ["Analysen", "Följer fasta regler på era egna mätvärden och hämtar inget från nätet. Den säger till när fjärrvärmen eller Q/W är mer än 10 % högre än samma månad i fjol, och när vatten eller el är mer än 20 % högre. Orsakerna är vanliga förklaringar att kontrollera, inte ett facit."],
     ["Graddagar", "Räknar bort vädret, så att en kall och en mild vinter går att jämföra. Serien är gemensam för alla föreningar om du inte väljer en egen."],
     ["Uppvärmd yta (Atemp)", `Behövs för kWh/m². ${orgAtemp(state, org) > 0 ? `Ifylld: ${fmtNum(orgAtemp(state, org), 0)} m².` : "Saknas. Fyll i den i N2-appen under Översikt, Redigera förening."}`],
     ["Checklistan", "När du klarmarkerar månaden bockas driftrapporten av i föreningens checklista."],
+    ["Låsta rapporter", "Vid klarmarkering låses månadens alla siffror, även jämförelsen med i fjol. Ändrar du graddagar, yta eller varmvatten senare gäller det bara månader som inte är klarmarkerade. Vill du räkna om en månad låser du upp den och klarmarkerar igen."],
     ["Mottagare", mail ? `Rapporten skickas till ${mail}. Adressen ändrar du i N2-appen under Översikt, Redigera förening.` : "E-postadress saknas. Fyll i den i N2-appen under Översikt, Redigera förening."],
   ];
 
@@ -7392,6 +7485,34 @@ function DriftGuide({ state, org, scopedProps, goTab }) {
   );
 }
 
+// Så många procent mer än samma månad i fjol som ger en varning.
+const VARNINGSGRANS = { heat: 10, cooling: 10, water: 20, el: 20 };
+
+const shiftMonth = (ym, by) => {
+  const [y, m] = ym.split("-").map(Number);
+  const i = y * 12 + m - 1 + by;
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+};
+const monthShort = (ym) => new Date(`${ym}-01T12:00:00`).toLocaleDateString("sv-SE", { month: "short" }).slice(0, 3);
+const monthName = (ym) => monthLabel(ym).split(" ")[0];
+
+// Jämnt steg (1, 2, 2,5, 5, 10 × tiopotens) så att axeln får 4–5 nivåer.
+const niceStep = (max) => {
+  const raw = (max || 1) / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  return [1, 2, 2.5, 5, 10].find((m) => raw <= m * mag) * mag;
+};
+const chartAxis = (points) => {
+  const nums = points.flatMap((p) => [p.now, p.before]).filter((v) => v != null);
+  const hi = Math.max(...nums, 0), lo = Math.min(...nums, 0);
+  const step = niceStep(hi - lo);
+  const max = Math.max(Math.ceil(hi / step), 1) * step, min = Math.floor(lo / step) * step;
+  const ticks = [];
+  for (let v = min; v <= max + step / 1000; v += step) ticks.push(Math.round(v * 1000) / 1000);
+  return { min, max, step, ticks };
+};
+const CHART_NOW = "#8F5F00", CHART_BEFORE = "#8A9199";
+
 // Månadens siffror mot förra månaden och samma månad i fjol, för alla medier.
 function mediaRows(state, allReports, org, report) {
   const prevReport = allReports
@@ -7404,13 +7525,170 @@ function mediaRows(state, allReports, org, report) {
   const korr = now?.korr != null && (!year || year.korr != null);
   const meter = (kind) => (r) => (r ? metersTotalConsumption(allReports, r, kind) : null);
   return [
-    { label: "Vatten", unit: "m³", get: meter("waterMeters") },
-    { label: "El", unit: "kWh", get: meter("elMeters") },
-    { label: korr ? "Fjärrvärme, normalår" : "Fjärrvärme", unit: "MWh", get: (r) => { const k = heat(r); return k ? (korr ? k.korr : k.mwh) : null; } },
+    { id: "water", label: "Vatten", unit: "m³", get: meter("waterMeters") },
+    { id: "el", label: "El", unit: "kWh", get: meter("elMeters") },
+    { id: "heat", korr, label: korr ? "Fjärrvärme, normalår" : "Fjärrvärme", unit: "MWh", get: (r) => { const k = heat(r); return k ? (korr ? k.korr : k.mwh) : null; } },
   ].map((m) => {
     const values = { now: m.get(report), prev: m.get(prevReport), year: m.get(yearReport) };
     return { ...m, ...values, diff: pctDiff(values.now, values.year) };
   });
+}
+
+// En fråga per del, med svaret i klartext och de senaste 12 månaderna mot året
+// innan. Används både i fliken Analys och i PDF:en.
+function driftSvar(state, allReports, org, report) {
+  const byMonth = new Map(allReports.filter((r) => r.orgId === org.id).map((r) => [r.month, r]));
+  const heatCache = new Map();
+  const heat = (r) => {
+    if (!r) return null;
+    if (!heatCache.has(r.id)) heatCache.set(r.id, dhKpis(state, allReports, org, r));
+    return heatCache.get(r.id);
+  };
+  const months = Array.from({ length: 12 }, (_, i) => shiftMonth(report.month, i - 11));
+  if (report.last) byMonth.set(shiftMonth(report.month, -12), report.last.ifjol);
+  const series = (get) =>
+    months.map((ym) => ({ ym, now: get(byMonth.get(ym)), before: get(byMonth.get(shiftMonth(ym, -12))) }));
+  const rows = Object.fromEntries(mediaRows(state, allReports, org, report).map((m) => [m.id, m]));
+  const num = (v) => fmtNum(v, Math.abs(v) < 100 ? 1 : 0);
+
+  const usage = (id, title, get, extra = "") => {
+    const { now, year, diff, unit } = rows[id];
+    if (now == null) return null;
+    const back = now < 0;
+    const size = diff == null ? null : Math.round(Math.abs(diff));
+    return {
+      id, title, unit,
+      flag: back || (diff != null && diff > VARNINGSGRANS[id]),
+      verdict: back
+        ? "Mätaren har gått bakåt"
+        : size == null
+        ? `${num(now)} ${unit}`
+        : size < 3
+        ? "Ungefär som i fjol"
+        : `${size} % ${diff > 0 ? "mer" : "mindre"} än i fjol`,
+      detail: back
+        ? "Mätarställningen är lägre än förra månaden. Kontrollera avläsningen."
+        : year == null
+        ? `Förbrukning i ${monthName(report.month)}. Samma månad i fjol saknas, så det går inte att jämföra än.`
+        : `${num(now)} ${unit} i ${monthName(report.month)}, mot ${num(year)} ${unit} i fjol.${extra}`,
+      points: series(get),
+    };
+  };
+
+  // Diagrammet räknar bort vädret bara om det går för alla månader som visas.
+  const shown = [...months, ...months.map((ym) => shiftMonth(ym, -12))].map((ym) => heat(byMonth.get(ym))).filter(Boolean);
+  const allKorr = shown.every((k) => k.korr != null);
+  const now = heat(report), year = heat(reportPrevYear(allReports, report));
+  const cool = (k) => dT(k?.qw);
+  const dCool = cool(now) != null && cool(year) != null ? Math.round(cool(now)) - Math.round(cool(year)) : null;
+  const cooling = cool(now) == null ? null : {
+    id: "cooling",
+    title: "Tas fjärrvärmen till vara?",
+    unit: "°C",
+    flag: (pctDiff(now.qw, year?.qw) ?? 0) > VARNINGSGRANS.cooling,
+    verdict: dCool == null
+      ? `${fmtNum(cool(now), 0)} graders avkylning`
+      : dCool === 0
+      ? "Lika bra som i fjol"
+      : `${Math.abs(dCool)} ${Math.abs(dCool) === 1 ? "grad" : "grader"} ${dCool > 0 ? "bättre" : "sämre"} än i fjol`,
+    detail: `Vattnet kyldes av ${fmtNum(cool(now), 0)} °C i undercentralen${dCool == null ? "" : `, mot ${fmtNum(cool(year), 0)} °C i fjol`}. Fler grader är bättre.`,
+    points: series((r) => cool(heat(r))),
+  };
+
+  return [
+    usage("heat", "Hur mycket fjärrvärme går det åt?", (r) => { const k = heat(r); return k ? (allKorr ? k.korr : k.mwh) : null; },
+      rows.heat.korr ? " Vädret är borträknat." : " Vädret är inte borträknat."),
+    cooling,
+    usage("water", "Hur mycket vatten går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "waterMeters") : null)),
+    usage("el", "Hur mycket el går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "elMeters") : null)),
+  ].filter(Boolean);
+}
+
+// Senaste 12 månaderna mot året innan. Peka eller tryck för att läsa av en månad.
+function CompareChart({ item }) {
+  const { points, unit } = item;
+  const [hover, setHover] = useState(null);
+  const W = 420, H = 190, L = 44, R = 12, T = 22, B = 24;
+  const axis = chartAxis(points);
+  const x = (i) => L + 10 + (i / (points.length - 1)) * (W - L - R - 20);
+  const y = (v) => T + (1 - (v - axis.min) / (axis.max - axis.min)) * (H - T - B);
+  const path = (key) => {
+    let pen = false;
+    return points.map((p, i) => {
+      if (p[key] == null) { pen = false; return ""; }
+      const cmd = `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(p[key]).toFixed(1)}`;
+      pen = true;
+      return cmd;
+    }).join("");
+  };
+  const i = hover ?? points.length - 1;
+  const p = points[i];
+  const val = (v) => (v == null ? "saknas" : `${fmtNum(v, Math.abs(v) < 100 ? 1 : 0)} ${unit}`);
+  const hasBefore = points.some((q) => q.before != null);
+  if (points.filter((q) => q.now != null).length < 2) {
+    return <div style={{ ...S.rowSub, marginTop: 12 }}>Diagrammet visas när det finns förbrukning för två månader.</div>;
+  }
+  const key = (color, text) => (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <span aria-hidden="true" style={{ width: 16, height: 3, borderRadius: 2, background: color }} />
+      {text}
+    </span>
+  );
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 13, color: "#5D564B" }}>
+        {key(CHART_NOW, "Senaste 12 månaderna")}
+        {hasBefore && key(CHART_BEFORE, "Året innan")}
+      </div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`${item.title} ${item.verdict}. Månad för månad finns under Alla siffror.`}
+        style={{ display: "block", width: "100%", height: "auto", touchAction: "pan-y" }}
+        onPointerMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const pos = ((e.clientX - box.left) / box.width) * W;
+          const n = Math.round(((pos - L - 10) / (W - L - R - 20)) * (points.length - 1));
+          setHover(Math.min(points.length - 1, Math.max(0, n)));
+        }}
+        onPointerLeave={() => setHover(null)}
+      >
+        {axis.ticks.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={v === 0 ? "#B9AD96" : "#E8DFCD"} strokeWidth="1" />
+            <text x={L - 7} y={y(v) + 4} textAnchor="end" fontSize="11.5" fill="#5D564B">{fmtNum(v, axis.step < 1 ? 1 : 0)}</text>
+          </g>
+        ))}
+        <text x={L - 7} y={10} textAnchor="end" fontSize="11.5" fill="#5D564B">{unit}</text>
+        {points.map((q, n) => (n % 2 === 1 ? (
+          <text key={q.ym} x={x(n)} y={H - 6} textAnchor="middle" fontSize="11.5" fill="#5D564B">{monthShort(q.ym)}</text>
+        ) : null))}
+        <line x1={x(i)} x2={x(i)} y1={T} y2={H - B} stroke="#C9BFA9" strokeWidth="1" />
+        <path d={path("before")} fill="none" stroke={CHART_BEFORE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={path("now")} fill="none" stroke={CHART_NOW} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+        {[["before", CHART_BEFORE], ["now", CHART_NOW]].map(([k, c]) =>
+          p[k] != null && <circle key={k} cx={x(i)} cy={y(p[k])} r="4.5" fill={c} stroke="#FFFCF6" strokeWidth="2" />
+        )}
+      </svg>
+      <div style={{ fontSize: 14, minHeight: 21 }}>
+        <strong style={{ fontWeight: 600 }}>{monthLabel(p.ym)}:</strong> {val(p.now)}
+        {hasBefore && <span style={{ color: "#5D564B" }}> (året innan {val(p.before)})</span>}
+      </div>
+    </div>
+  );
+}
+
+function SvarKort({ item }) {
+  return (
+    <section style={{ ...S.panel, marginBottom: 0, ...(item.flag ? { borderColor: "#A62F1E", boxShadow: "inset 0 2px 0 #A62F1E" } : {}) }}>
+      <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#5D564B" }}>{item.title}</h3>
+      <div style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.25, margin: "6px 0 4px", color: item.flag ? "#A62F1E" : "#1C1915" }}>
+        {item.verdict}
+      </div>
+      <div style={{ fontSize: 14, color: "#5D564B" }}>{item.detail}</div>
+      <CompareChart item={item} />
+    </section>
+  );
 }
 
 // Det som bör kontrolleras för en månad. Fjärrvärmen har egna regler i dhDeviations;
@@ -7422,13 +7700,22 @@ function monthFindings(state, allReports, org, report) {
   const warnings = [...heat.warnings];
   mediaRows(state, upTo, org, report).slice(0, 2).forEach((m) => {
     if (m.now != null && m.now < 0) warnings.push(`${m.label}: mätarställningen är lägre än förra månaden. Kontrollera avläsningen.`);
-    else if (m.diff != null && m.diff > 20) warnings.push(`${m.label} är ${fmtNum(m.diff, 0)} % högre än samma månad i fjol. Kontrollera om ${m.label === "Vatten" ? "något läcker" : "något står på i onödan"}.`);
+    else if (m.diff != null && m.diff > VARNINGSGRANS[m.id]) warnings.push(`${m.label} är ${fmtNum(m.diff, 0)} % högre än samma månad i fjol. Kontrollera om ${m.label === "Vatten" ? "något läcker" : "något står på i onödan"}.`);
   });
   return { warnings, infos: heat.infos, causes: dhCauseAnalysis(state, upTo, org, report), kommentar: report.analysKommentar || null };
 }
 
+function LockNote({ report }) {
+  if (!report.klar) return null;
+  return (
+    <p style={{ margin: "0 0 14px", fontSize: 14, color: "#5D564B" }}>
+      🔒 Siffrorna för {monthLabel(report.month)} är låsta. Ändrade inställningar påverkar dem inte.
+    </p>
+  );
+}
+
 function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
-  const allReports = state.utilityReports || [];
+  const allReports = withHistory(state);
   const reports = orgReports(state, org);
   const [picked, setPicked] = useState(null);
   const report = reports.find((r) => r.month === picked) || reports[0];
@@ -7451,6 +7738,7 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
   }
   const rows = mediaRows(state, allReports, org, report);
   const found = monthFindings(state, allReports, org, report);
+  const svar = driftSvar(state, allReports, org, report);
   const k = dhKpis(state, allReports, org, report);
   const saved = report.analysKommentar || null;
   const comment = drafts[report.id] ?? saved?.text ?? "";
@@ -7472,6 +7760,7 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
   return (
     <div>
       {head}
+      <LockNote report={report} />
       <div style={{ ...S.panel, ...(found.warnings.length ? { borderColor: "#A62F1E", boxShadow: "inset 0 2px 0 #A62F1E" } : {}) }}>
         <div style={{ ...S.cardHeading, marginBottom: 8 }}>
           {found.warnings.length ? "Att kontrollera" : rows.some((m) => m.diff != null) ? "Inget sticker ut" : "Inget att jämföra med ännu"}
@@ -7510,6 +7799,10 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
         </div>
       </div>
 
+      {svar.length > 0 && <div style={S.svarGrid}>{svar.map((item) => <SvarKort key={item.id} item={item} />)}</div>}
+
+      <details style={{ marginBottom: 14 }}>
+        <summary style={{ ...S.cardHeading, cursor: "pointer", padding: "10px 0" }}>Alla siffror</summary>
       <div style={{ ...S.panel, overflowX: "auto" }}>
         <div style={{ ...S.cardHeading, marginBottom: 8 }}>Förbrukning {monthLabel(report.month)}</div>
         <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 14 }}>
@@ -7551,6 +7844,7 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
       </div>
 
       <FlerarsMatris state={state} allReports={allReports} org={org} />
+      </details>
       <button type="button" className="fk-btn" style={S.secondaryBtn} onClick={() => goTab("rapport")}>Till rapporten</button>
     </div>
   );
@@ -7626,8 +7920,8 @@ function DriftRapportVy({ state, setState, org, scopedProps, actor, notify, goTa
   const mottagare = rapportMottagare(org, scopedProps);
 
   // Rapporten visar läget till och med den valda månaden.
-  const upTo = (state.utilityReports || []).filter((r) => r.month <= month);
-  const included = upTo.filter((r) => r.orgId === org.id);
+  const upTo = withHistory(state).filter((r) => r.month <= month);
+  const included = upTo.filter((r) => r.orgId === org.id && !r.historik);
   const build = () =>
     buildDriftrapportPdf(included, org, upTo, state, withAnalysis ? monthFindings(state, upTo, org, report) : null);
   const pdf = useMemo(() => (report ? build().output("arraybuffer") : null), [state, org, month, withAnalysis]);
@@ -7680,6 +7974,7 @@ function DriftRapportVy({ state, setState, org, scopedProps, actor, notify, goTa
         <MonthSelect reports={reports} month={month} onChange={setPicked} />
       </div>
 
+      <LockNote report={report} />
       <div style={S.panel}>
         {report.klar ? (
           <p style={{ margin: "0 0 14px" }}>
@@ -7726,6 +8021,128 @@ function DriftRapportVy({ state, setState, org, scopedProps, actor, notify, goTa
   );
 }
 
+const HISTORIK_FALT = [
+  ["mwh", "Fjärrvärme MWh"],
+  ["m3", "Flöde m³"],
+  ["water", "Vatten m³"],
+  ["el", "El kWh"],
+];
+const parseNum = (text) => {
+  const v = String(text).replace(/[\s\u00a0]/g, "").replace(",", ".");
+  return v !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+};
+
+// Förbrukning från tiden före egna avläsningar. Flera rutor kan klistras in på en
+// gång från Excel, nedåt och åt höger från den markerade rutan.
+function HistorikPanel({ state, org, onSave }) {
+  const [draft, setDraft] = useState(null); // null = stängd
+  const [years, setYears] = useState(1);
+  const saved = org.historik || {};
+  const count = Object.keys(saved).length;
+  const first = orgReports(state, org).at(-1)?.month || (org.startDatum || todayISO()).slice(0, 7);
+  const oldest = Object.keys(saved).sort()[0];
+  const wanted = shiftMonth(first, -12 * years);
+  const from = oldest && oldest < wanted ? oldest : wanted;
+  const months = [];
+  for (let ym = from; ym <= first; ym = shiftMonth(ym, 1)) months.push(ym);
+  Object.keys(saved).filter((ym) => ym > first).sort().forEach((ym) => months.push(ym));
+
+  const text = (ym, key) => draft[ym]?.[key] ?? (saved[ym]?.[key] ?? "").toString().replace(".", ",");
+  const bad = !!draft && Object.values(draft).some((row) => Object.values(row).some((v) => v.trim() !== "" && parseNum(v) == null));
+
+  const paste = (e, row, col) => {
+    const cells = e.clipboardData.getData("text").replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+    if (cells.length === 1 && cells[0].length === 1) return;
+    e.preventDefault();
+    const next = { ...draft };
+    cells.forEach((line, i) =>
+      line.forEach((v, j) => {
+        const ym = months[row + i], key = HISTORIK_FALT[col + j]?.[0];
+        if (ym && key) next[ym] = { ...next[ym], [key]: v.trim() };
+      })
+    );
+    setDraft(next);
+  };
+
+  const save = () => {
+    const historik = {};
+    months.forEach((ym) => {
+      const row = {};
+      HISTORIK_FALT.forEach(([key]) => {
+        const v = parseNum(text(ym, key));
+        if (v != null) row[key] = v;
+      });
+      if (Object.keys(row).length) historik[ym] = row;
+    });
+    onSave(historik);
+    setDraft(null);
+  };
+
+  return (
+    <div style={{ ...S.checklistCard, marginBottom: 14 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        <div style={{ flex: "1 1 260px" }}>
+          <div style={S.cardHeading}>Historik</div>
+          <div style={{ ...S.rowSub, marginTop: 2 }}>
+            {count ? `Ifylld för ${count} ${count === 1 ? "månad" : "månader"}.` : "För föreningar ni tar över. Fyll i tidigare förbrukning, så går det att jämföra med i fjol från start."}
+          </div>
+        </div>
+        <button type="button" style={S.stampBtn} className="fk-btn" onClick={() => setDraft(draft ? null : {})}>
+          {draft ? "Avbryt" : count ? "Visa/redigera" : "Fyll i historik"}
+        </button>
+      </div>
+      {draft && (
+        <div style={{ marginTop: 12 }}>
+          <p style={{ ...S.rowSub, margin: "0 0 10px" }}>
+            Skriv månadens förbrukning från leverantören, inte mätarställningen. Du kan klistra in flera rutor från Excel. Lämna tomt det du inte har.
+            Månader som redan är klarmarkerade ändras inte.
+          </p>
+          <button type="button" style={S.linkBtn} className="fk-btn" onClick={() => setYears(years + 1)}>Visa ett år till bakåt</button>
+          <div style={{ overflowX: "auto", marginTop: 6 }}>
+            <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
+              <thead>
+                <tr style={{ textAlign: "left", color: "#5D564B" }}>
+                  <th style={{ padding: "4px 8px 4px 0" }}>Månad</th>
+                  {HISTORIK_FALT.map(([key, label]) => <th key={key} style={{ padding: "4px 6px" }}>{label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {months.map((ym, row) => (
+                  <tr key={ym} style={{ borderTop: "1px solid #DDD2BD" }}>
+                    <td style={{ padding: "4px 8px 4px 0", whiteSpace: "nowrap" }}>{monthLabel(ym)}</td>
+                    {HISTORIK_FALT.map(([key, label], col) => {
+                      const v = text(ym, key);
+                      const wrong = v.trim() !== "" && parseNum(v) == null;
+                      return (
+                        <td key={key} style={{ padding: "4px 6px" }}>
+                          <input
+                            className="fk-input"
+                            style={{ ...S.input, minWidth: 80, maxWidth: 120, padding: "6px 8px", ...(wrong ? { borderColor: "#A62F1E" } : {}) }}
+                            inputMode="decimal"
+                            aria-label={`${label} ${monthLabel(ym)}`}
+                            aria-invalid={wrong || undefined}
+                            value={v}
+                            onChange={(e) => setDraft({ ...draft, [ym]: { ...draft[ym], [key]: e.target.value } })}
+                            onPaste={(e) => paste(e, row, col)}
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 12 }}>
+            <button type="button" style={{ ...S.addBtn, opacity: bad ? 0.5 : 1 }} className="fk-btn" disabled={bad} onClick={save}>Spara historik</button>
+            {bad && <span style={{ fontSize: 13, color: "#A62F1E" }}>De röda rutorna måste vara siffror.</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Det som ställs in en gång per förening, skilt från det månatliga arbetet.
 function DriftInstallningar({ state, setState, org, notify }) {
   const latest = (state.utilityReports || [])
@@ -7745,6 +8162,14 @@ function DriftInstallningar({ state, setState, org, notify }) {
         }}
       />
       <GraddagarPanel state={state} setState={setState} org={org} notify={notify} />
+      <HistorikPanel
+        state={state}
+        org={org}
+        onSave={(historik) => {
+          setState({ ...state, organizations: state.organizations.map((o) => (o.id === org.id ? { ...o, historik } : o)) });
+          notify(`Historik sparad för ${org.name}`);
+        }}
+      />
     </div>
   );
 }
@@ -8038,6 +8463,9 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                       <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6 }}>
                         <div style={{ ...S.rowSub, marginBottom: 6 }}>
                           Ange varför rapporten låses upp — det sparas i loggen tillsammans med vem och när.
+                          När du klarmarkerar igen räknas månaden om med dagens inställningar.
+                          {allReports.some((x) => x.orgId === r.orgId && x.klar && x.month === shiftMonth(r.month, 1)) &&
+                            ` Rättar du en mätarställning behöver även ${monthLabel(shiftMonth(r.month, 1))} låsas upp och klarmarkeras igen, för den ändras inte av sig själv.`}
                         </div>
                         <input
                           className="fk-input"
@@ -8607,20 +9035,6 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
     }
   };
 
-  /* ---------- y-axel med jämna värden och stödlinjer ---------- */
-  // Väljer ett "snyggt" steg (1, 2, 2,5, 5, 10 × tiopotens) så att axeln får
-  // 4–5 jämna nivåer, och returnerar axelns maxvärde att skala staplarna mot.
-  const niceStep = (max) => {
-    const raw = (max || 1) / 4;
-    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-    for (const m of [1, 2, 2.5, 5, 10]) {
-      if (raw <= m * mag) return m * mag;
-    }
-    return 10 * mag;
-  };
-
-  const AXIS_W = 30; // vänstermarginal för axelvärdena
-
   /* ---------- sidhuvud ---------- */
   const logoW = 110;
   const logoH = logoW / N2_LOGO_ASPECT;
@@ -8715,6 +9129,69 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
     y += 28;
   };
 
+  // Svaret i klartext och de senaste 12 månaderna mot året innan.
+  const drawSvar = (item) => {
+    const drawable = item.points.filter((p) => p.now != null).length > 1;
+    if (y + (drawable ? 200 : 50) > pageBottom) {
+      doc.addPage();
+      y = 56;
+    }
+    y += 10;
+    doc.setFont("Inter", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...(item.flag ? RED : INK));
+    doc.text(item.verdict, marginX, y);
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...MUTED);
+    doc.text(item.detail, marginX, y + 14, { maxWidth: pageWidth - marginX * 2 });
+    y += 32;
+    if (!drawable) return;
+
+    const key = (x, color, text) => {
+      doc.setDrawColor(color);
+      doc.setLineWidth(1.8);
+      doc.line(x, y - 3, x + 14, y - 3);
+      doc.setFontSize(8);
+      doc.text(text, x + 19, y);
+      return x + 19 + doc.getTextWidth(text) + 16;
+    };
+    const next = key(marginX + 34, CHART_NOW, "Senaste 12 månaderna");
+    if (item.points.some((p) => p.before != null)) key(next, CHART_BEFORE, "Året innan");
+
+    const left = marginX + 34, width = pageWidth - marginX - left, top = y + 14, height = 100;
+    const axis = chartAxis(item.points);
+    const xFor = (i) => left + 14 + (i / (item.points.length - 1)) * (width - 28);
+    const yFor = (v) => top + (1 - (v - axis.min) / (axis.max - axis.min)) * height;
+    doc.setFontSize(7.5);
+    doc.text(item.unit, left - 6, y, { align: "right" });
+    axis.ticks.forEach((v) => {
+      doc.setDrawColor(...LINE);
+      doc.setLineWidth(v === 0 ? 0.9 : 0.4);
+      doc.line(left, yFor(v), left + width, yFor(v));
+      doc.text(fmtNum(v, axis.step < 1 ? 1 : 0), left - 6, yFor(v) + 2.5, { align: "right" });
+    });
+    item.points.forEach((p, i) => doc.text(monthShort(p.ym), xFor(i), top + height + 13, { align: "center" }));
+    [["before", CHART_BEFORE, 1.3], ["now", CHART_NOW, 1.8]].forEach(([k, color, w]) => {
+      doc.setDrawColor(color);
+      doc.setFillColor(color);
+      doc.setLineWidth(w);
+      let prev = null;
+      item.points.forEach((p, i) => {
+        if (p[k] == null) { prev = null; return; }
+        const at = [xFor(i), yFor(p[k])];
+        if (prev) doc.line(...prev, ...at);
+        prev = at;
+      });
+      const last = item.points[item.points.length - 1];
+      if (last[k] != null) doc.circle(xFor(item.points.length - 1), yFor(last[k]), 2.4, "F");
+    });
+    doc.setLineWidth(0.5);
+    y = top + height + 32;
+  };
+  const svar = sorted.length ? driftSvar(state, allReports, org, sorted[sorted.length - 1]) : [];
+  const drawSvarFor = (id) => svar.filter((item) => item.id === id).forEach(drawSvar);
+
   /* ---------- månadens analys (valfri) ---------- */
   if (findings) {
     const texts = [...findings.warnings, ...findings.causes];
@@ -8734,6 +9211,8 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
   /* ---------- underlag: fjärrvärme per månad (råa värden, ingen analys) ---------- */
   if (dhRows.length > 0) {
     mediumHeader(GREEN, "Fjärrvärme", "Förbrukning per månad, beräknad från undercentralens mätarställning");
+    drawSvarFor("heat");
+    drawSvarFor("cooling");
 
     autoTable(doc, {
       startY: y,
@@ -8839,102 +9318,6 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
 
   /* ---------- underlag per medium: vatten, el, värme — egna sektioner ---------- */
 
-  // Linjediagram över FÖRBRUKNING per månad — visar förändringen över tiden
-  // tydligare än staplar när man vill läsa av trenden. Har en egen y-axel som
-  // klarar negativa värden (om en mätarställning råkat minska) med en tydlig
-  // nollinje.
-  const drawLineChart = (title, valueFn, unit, startY) => {
-    if (startY + 130 > pageBottom) {
-      doc.addPage();
-      startY = 56;
-    }
-    doc.setFontSize(10);
-    doc.setFont("Inter", "bold");
-    doc.setTextColor(...INK);
-    doc.text(title, marginX, startY);
-
-    const chartX = marginX + AXIS_W;
-    const chartTop = startY + 16;
-    const chartHeight = 90;
-    const chartWidth = pageWidth - marginX * 2 - AXIS_W;
-    const points = sorted.map((r) => valueFn(r));
-    const nums = points.filter((v) => v != null);
-
-    if (nums.length === 0) {
-      doc.setFontSize(9);
-      doc.setFont("Inter", "normal");
-      doc.setTextColor(...MUTED);
-      doc.text(
-        "Ingen förbrukning att visa ännu — kräver minst två månaders mätarställningar att jämföra mellan.",
-        marginX,
-        chartTop + 20
-      );
-      return chartTop + 46;
-    }
-
-    const dataMax = Math.max(...nums, 0);
-    const dataMin = Math.min(...nums, 0);
-    const step = niceStep(Math.max(dataMax - dataMin, Math.abs(dataMax), 1));
-    const axisMax = Math.max(Math.ceil(dataMax / step) * step, step);
-    const axisMin = dataMin < 0 ? Math.floor(dataMin / step) * step : 0;
-    const range = axisMax - axisMin || 1;
-    const yFor = (v) => chartTop + chartHeight - ((v - axisMin) / range) * chartHeight;
-
-    // Rutnät + axelvärden
-    doc.setFontSize(7);
-    doc.setFont("Inter", "normal");
-    for (let v = axisMin; v <= axisMax + step / 1000; v += step) {
-      const py = yFor(v);
-      doc.setDrawColor(...LINE);
-      doc.setLineWidth(Math.abs(v) < step / 1000 ? 0.8 : 0.35);
-      doc.line(chartX, py, chartX + chartWidth, py);
-      doc.setTextColor(...MUTED);
-      doc.text(fmtNum(v, step < 1 ? 1 : 0), chartX - 5, py + 2, { align: "right" });
-    }
-    doc.setTextColor(...MUTED);
-    doc.text(unit, chartX - 5, chartTop - 6, { align: "right" });
-
-    // Punkternas x-läge (jämnt fördelade över bredden)
-    const n = sorted.length;
-    const xFor = (i) => (n === 1 ? chartX + chartWidth / 2 : chartX + 14 + (i / (n - 1)) * (chartWidth - 28));
-
-    // Linjen (bruten vid saknade månader)
-    doc.setDrawColor(...GOLD);
-    doc.setLineWidth(1.4);
-    let prev = null;
-    points.forEach((v, i) => {
-      if (v == null) { prev = null; return; }
-      const p = { x: xFor(i), y: yFor(v) };
-      if (prev) doc.line(prev.x, prev.y, p.x, p.y);
-      prev = p;
-    });
-
-    // Punkter + värden (enhetlig färg — ingen grön/röd markering för upp/ned)
-    doc.setFont("Inter", "bold");
-    doc.setFontSize(n > 14 ? 5.5 : 6.5);
-    points.forEach((v, i) => {
-      if (v == null) return;
-      const x = xFor(i);
-      const py = yFor(v);
-      doc.setFillColor(...INK);
-      doc.circle(x, py, 1.9, "F");
-      doc.setTextColor(...INK);
-      doc.text(fmtNum(v, Math.abs(v) < 10 ? 1 : 0), x, py - 5, { align: "center" });
-    });
-    doc.setFont("Inter", "normal");
-
-    // Månadsetiketter
-    doc.setFontSize(7);
-    doc.setTextColor(...MUTED);
-    const labelEvery = n > 8 ? Math.ceil(n / 8) : 1;
-    sorted.forEach((r, i) => {
-      if (i % labelEvery !== 0) return;
-      doc.text(r.month.slice(2).replace("-", "/"), xFor(i), chartTop + chartHeight + 12, { align: "center", maxWidth: 40 });
-    });
-
-    return chartTop + chartHeight + 26;
-  };
-
   // En komplett sektion per medium: rubrik med färgmarkör, tabell med
   // mätarställning + förbrukning, och förbrukningsdiagram — så att vatten,
   // el och värme aldrig blandas ihop i rapporten.
@@ -8942,12 +9325,12 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
   const mediumBlock = (color, title, subtitle, kind, unit) => {
     const rowsWithData = sorted.filter((r) => Array.isArray(r[kind]) && r[kind].some((m) => m.value != null));
     if (rowsWithData.length === 0) return;
-    if (y + 140 > pageBottom) {
+    if (y + 260 > pageBottom) {
       doc.addPage();
       y = 56;
     }
     mediumHeader(color, title, subtitle);
-    y = drawLineChart("Förbrukning per månad", (r) => metersTotalConsumption(allReports, r, kind), unit, y + 10);
+    drawSvarFor(kind === "waterMeters" ? "water" : "el");
     const several = rowsWithData.some((r) => r[kind].length > 1);
     const rows = rowsWithData.flatMap((r) =>
       r[kind].map((m, i) => {
@@ -9598,6 +9981,7 @@ const S = {
     color: "#1C1915",
   },
   bilCount: { fontSize: 13.5, fontWeight: 600, minWidth: 56, textAlign: "center" },
+  svarGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: 14, marginBottom: 14 },
   kpiRow: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 14 },
   kpiBlock: { textAlign: "center" },
   kpiValue: { fontFamily: "'Inter', sans-serif", fontSize: 22, fontWeight: 600, color: "#1C1915" },

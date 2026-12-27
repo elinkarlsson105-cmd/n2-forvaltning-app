@@ -1355,11 +1355,12 @@ function AuthenticatedApp({ session }) {
     { id: "arenden", label: "Ärenden" },
     { id: "felanmalan", label: "Felanmälan" },
     { id: "tillaggstjanst", label: "Tilläggstjänster" },
-    // Egen app i public/besiktning.html. Den delar inloggning och databas med N2-appen.
-    { id: "besiktning", label: "Besiktning", href: "/besiktning.html" },
     { id: "debitering", label: "Debitering" },
     { id: "driftrapporter", label: "Driftrapporter" },
     { id: "backup", label: "Backup" },
+    // Egen app i public/besiktning.html. Den delar inloggning och databas med N2-appen
+    // och ligger för sig sist i menyn, skild från det dagliga arbetsflödet.
+    { id: "besiktning", label: "Besiktning", href: "/besiktning.html" },
   ];
 
 
@@ -1449,7 +1450,7 @@ function AuthenticatedApp({ session }) {
                           else setTab(t.id);
                           setMenuOpen(false);
                         }}
-                        style={{ ...S.menuItem, ...(tab === t.id ? S.menuItemActive : {}) }}
+                        style={{ ...S.menuItem, ...(tab === t.id ? S.menuItemActive : {}), ...(t.href ? S.menuItemSeparate : {}) }}
                       >
                         {t.label}
                       </button>
@@ -1465,7 +1466,7 @@ function AuthenticatedApp({ session }) {
                   key={t.id}
                   className="fk-tab-btn"
                   onClick={() => (t.href ? window.location.assign(t.href) : setTab(t.id))}
-                  style={{ ...S.tabBtn, ...(tab === t.id ? S.tabBtnActive : {}) }}
+                  style={{ ...S.tabBtn, ...(tab === t.id ? S.tabBtnActive : {}), ...(t.href ? S.tabBtnSeparate : {}) }}
                 >
                   {t.label}
                 </button>
@@ -8522,6 +8523,7 @@ const S = {
     whiteSpace: "nowrap",
   },
   tabBtnActive: { color: "#1C2321", borderBottom: "3px solid #3A413C" },
+  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #C9C4B7", paddingLeft: 22, color: "#1C2321" },
 
   // Hamburgermeny — visas i stället för flikraden när appen körs som
   // installerad app (standalone/PWA).
@@ -8596,6 +8598,7 @@ const S = {
     background: "#DBD7CB",
     borderLeft: "3px solid #3A413C",
   },
+  menuItemSeparate: { marginTop: 8, borderTop: "1px solid #C9C4B7", borderRadius: 0, color: "#1C2321" },
 
   main: { padding: "18px", flex: 1, overflowY: "auto", maxWidth: 1040, margin: "0 auto", width: "100%" },
 

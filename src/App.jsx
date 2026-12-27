@@ -564,9 +564,10 @@ function klimatForMonth(state, org, ym) {
   const normal = Number(k.normal);
   // Juni–augusti räknas som varmvattenmånader (se varmvattenBas) och har så få
   // graddagar, ibland inga, att kvoten mot normalåret inte säger något.
-  if (isSummer(ym)) return { faktisk, normal, faktor: 1 };
+  const temp = k.temp ?? null;
+  if (isSummer(ym)) return { faktisk, normal, temp, faktor: 1 };
   if (!(faktisk > 0) || !(normal > 0)) return null;
-  return { faktisk, normal, faktor: normal / faktisk };
+  return { faktisk, normal, temp, faktor: normal / faktisk };
 }
 
 /* Graddagar från SMHI:s öppna data. SMHI:s färdiga graddagar är en betaltjänst, men
@@ -581,25 +582,40 @@ const NORMALPERIOD = { from: 1991, to: 2020, minst: 25 };
 
 const daysInMonth = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0).getDate();
 
+const round1 = (v) => Math.round(v * 10) / 10;
 const isSummer = (ym) => ["06", "07", "08"].includes(ym.slice(5));
 
-// { "2026-01-01": -3.2 } till { "2026-01": 640 }. Högst tre dygn får saknas i en månad,
+// { "2026-01-01": -3.2 } till { "2026-01": { gd: 640, temp: -3.6 } }. Högst tre dygn får saknas i en månad,
 // och de räknas då som månadens övriga dygn. På sommaren får fler saknas, eftersom
 // värdet ändå inte används i omräkningen. Pågående månader kommer inte med.
 function graddagarPerManad(temps) {
   const sums = {};
   Object.entries(temps).forEach(([day, t]) => {
     const ym = day.slice(0, 7);
-    const m = (sums[ym] = sums[ym] || { sum: 0, days: 0 });
+    const m = (sums[ym] = sums[ym] || { sum: 0, days: 0, temp: 0 });
     m.days += 1;
+    m.temp += t;
     if (t < (ELDNINGSGRANS[ym.slice(5)] ?? 17)) m.sum += 17 - t;
   });
   return Object.fromEntries(
     Object.entries(sums)
       .filter(([ym, m]) => ym < thisMonthISO() && daysInMonth(ym) - m.days <= (isSummer(ym) ? 10 : 3))
-      .map(([ym, m]) => [ym, (m.sum / m.days) * daysInMonth(ym)])
+      .map(([ym, m]) => [ym, { gd: (m.sum / m.days) * daysInMonth(ym), temp: m.temp / m.days }])
   );
 }
+
+// Månadens medeltemperatur ur en rad graddagar, så att de går att förstå. Från november
+// till mars eldas det alla dygn, och då går den att räkna fram även ur graddagar som är
+// ifyllda för hand.
+function manadstemp(k, ym) {
+  if (!k) return null;
+  if (k.temp != null) return { faktisk: k.temp, normal: k.tempNormal };
+  if (!["11", "12", "01", "02", "03"].includes(ym.slice(5))) return null;
+  const temp = (gd) => round1(17 - Number(gd) / daysInMonth(ym));
+  return { faktisk: temp(k.faktisk), normal: temp(k.normal) };
+}
+
+const fmtTemp = (t) => `${fmtNum(t, 1).replace("-", "−")} °C`;
 
 async function smhiGet(path) {
   // Arkivfilen får annars ligga kvar i webbläsaren i en månad, och då uppstår en lucka
@@ -631,7 +647,8 @@ async function hamtaGraddagar(stationId) {
     const list = Object.entries(months)
       .filter(([ym]) => ym.slice(5) === mm && Number(ym.slice(0, 4)) >= NORMALPERIOD.from && Number(ym.slice(0, 4)) <= NORMALPERIOD.to)
       .map(([, v]) => v);
-    return list.length >= NORMALPERIOD.minst ? list.reduce((a, v) => a + v, 0) / list.length : null;
+    const mean = (key) => list.reduce((a, v) => a + v[key], 0) / list.length;
+    return list.length >= NORMALPERIOD.minst ? { gd: mean("gd"), temp: mean("temp") } : null;
   };
   const normals = Object.fromEntries(
     Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((mm) => [mm, normal(mm)])
@@ -639,7 +656,10 @@ async function hamtaGraddagar(stationId) {
   return Object.fromEntries(
     Object.entries(months)
       .filter(([ym]) => normals[ym.slice(5)] != null)
-      .map(([ym, v]) => [ym, { faktisk: Math.round(v), normal: Math.round(normals[ym.slice(5)]) }])
+      .map(([ym, v]) => {
+        const n = normals[ym.slice(5)];
+        return [ym, { faktisk: Math.round(v.gd), normal: Math.round(n.gd), temp: round1(v.temp), tempNormal: round1(n.temp) }];
+      })
   );
 }
 
@@ -733,6 +753,13 @@ function dhKpis(state, allReports, org, report) {
     kwhm2: atemp ? (mwh * 1000) / atemp : null,
     kwhm2Korr: korr != null && atemp ? (korr * 1000) / atemp : null,
   };
+}
+
+// Vad vädret borde ha gett: fjolårets uppvärmning i samma takt som graddagarna, och
+// varmvattnet oförändrat. Det som skiljer därutöver beror på något annat än vädret.
+function vantadVarme(year, klimat, ym) {
+  if (!year?.klimat || !klimat || isSummer(ym) || !(year.mwh > 0)) return null;
+  return year.vv + year.uppv * (klimat.faktisk / year.klimat.faktisk);
 }
 
 // Rapporterna plus föreningarnas historik, så att jämförelsen med i fjol fungerar
@@ -898,7 +925,9 @@ function dhCauseAnalysis(state, allReports, org, report) {
   // 1. Ökning som i huvudsak förklaras av vädret (faktiskt upp, korrigerat normalt).
   if (dFakt != null && dFakt > 10 && dKorr != null && dKorr <= 10) {
     lines.push(
-      `Den faktiska förbrukningen är ${fmtNum(dFakt, 0)} % högre, men normalårskorrigerat endast ${fmtPct(dKorr)} — ökningen förklaras i huvudsak av kallare väder än i fjol, inte av driften.`
+      dKorr < 3
+        ? `Den faktiska förbrukningen är ${fmtNum(dFakt, 0)} % högre, men normalårskorrigerat endast ${fmtPct(dKorr)} — ökningen förklaras av kallare väder än i fjol, inte av driften.`
+        : `Den faktiska förbrukningen är ${fmtNum(dFakt, 0)} % högre än i fjol. Kallare väder förklarar en del av ökningen, men ${fmtNum(dKorr, 0)} % är kvar när vädret är borträknat.`
     );
   }
 
@@ -7105,7 +7134,7 @@ function GraddagarPanel({ state, setState, org, notify }) {
     const merged = { ...source };
     Object.entries(draft).forEach(([ym, fields]) => {
       // Ändrat för hand: då är värdet inte längre SMHI:s.
-      merged[ym] = { ...merged[ym], ...fields, hamtad: null, station: null };
+      merged[ym] = { ...merged[ym], ...fields, hamtad: null, station: null, temp: null, tempNormal: null };
     });
     if (useOwn) {
       setState({
@@ -7204,6 +7233,19 @@ function GraddagarPanel({ state, setState, org, notify }) {
   const ended = months.filter((ym) => ym < thisMonthISO());
   const empty = ended.filter((ym) => !filledIn(ym));
   const fromStation = (ym) => filledIn(ym) && source[ym].hamtad && source[ym].station === station;
+  // Hämtade innan temperaturen sparades med.
+  const noTemp = ended.filter((ym) => filledIn(ym) && source[ym].hamtad && source[ym].temp == null);
+  const toFetch = [...empty, ...noTemp];
+  const tempsOf = (ym) => (filledIn(ym) && !draft[ym] ? manadstemp(source[ym], ym) : null);
+  const weatherOf = (ym) => {
+    const t = tempsOf(ym);
+    if (!t) return null;
+    const diff = round1(t.faktisk - t.normal);
+    if (Math.abs(diff) < 0.5) return { text: "Ungefär som normalt", color: "#5D564B" };
+    return diff < 0
+      ? { text: `${fmtNum(-diff, 1)} ${diff === -1 ? "grad" : "grader"} kallare än normalt`, color: "#2A5B8C" }
+      : { text: `${fmtNum(diff, 1)} ${diff === 1 ? "grad" : "grader"} varmare än normalt`, color: "#A34A12" };
+  };
   const statusOf = (ym) => {
     if (ym === thisMonthISO()) return "Månaden är inte slut";
     if (ym > thisMonthISO()) return "";
@@ -7277,9 +7319,9 @@ function GraddagarPanel({ state, setState, org, notify }) {
             {ended.length > 0 && (
               <span style={{ ...S.rowSub, marginLeft: 6 }}>{ended.length - empty.length} av {ended.length} månader klara</span>
             )}
-            {empty.length > 1 && (
-              <button type="button" style={{ ...S.linkBtn, marginLeft: "auto", minHeight: 38 }} disabled={!!busy} onClick={() => fetchMonths("alla", empty)}>
-                {busy === "alla" ? "Hämtar …" : `Hämta alla ${empty.length} som saknas`}
+            {toFetch.length > 1 && (
+              <button type="button" style={{ ...S.linkBtn, marginLeft: "auto", minHeight: 38 }} disabled={!!busy} onClick={() => fetchMonths("alla", toFetch)}>
+                {busy === "alla" ? "Hämtar …" : empty.length ? `Hämta alla ${toFetch.length} som saknas` : `Lägg till temperatur (${toFetch.length})`}
               </button>
             )}
           </div>
@@ -7299,6 +7341,9 @@ function GraddagarPanel({ state, setState, org, notify }) {
                     <td style={{ padding: "6px 8px 6px 0" }}>
                       {monthLabel(ym)}
                       <div style={{ fontSize: 12, color: fromStation(ym) ? "#2F6B47" : "#5D564B" }}>{statusOf(ym)}</div>
+                      {weatherOf(ym) && (
+                        <div style={{ fontSize: 12.5, fontWeight: 600, color: weatherOf(ym).color }}>{weatherOf(ym).text}</div>
+                      )}
                     </td>
                     {["faktisk", "normal"].map((field) => (
                       <td key={field} style={{ padding: "4px 6px" }}>
@@ -7312,10 +7357,13 @@ function GraddagarPanel({ state, setState, org, notify }) {
                           placeholder="—"
                           onChange={(e) => setValue(ym, field, e.target.value)}
                         />
+                        {tempsOf(ym) && (
+                          <div style={{ fontSize: 12, color: "#5D564B", marginTop: 3, whiteSpace: "nowrap" }}>{fmtTemp(tempsOf(ym)[field])}</div>
+                        )}
                       </td>
                     ))}
                     <td style={{ padding: "4px 0 4px 6px", textAlign: "right" }}>
-                      {ended.includes(ym) && !fromStation(ym) && (
+                      {ended.includes(ym) && (!fromStation(ym) || noTemp.includes(ym)) && (
                         <button type="button" style={S.stampBtn} className="fk-btn" aria-label={`Hämta ${monthLabel(ym)}`} disabled={!!busy} onClick={() => fetchMonths(ym, [ym])}>
                           {busy === ym ? "…" : "Hämta"}
                         </button>
@@ -7327,7 +7375,9 @@ function GraddagarPanel({ state, setState, org, notify }) {
             </table>
           </div>
           <div style={{ ...S.rowSub, marginTop: 8 }}>
-            Graddagarna räknas fram ur SMHI:s öppna temperaturdata. Normalåret är stationens medelvärde
+            Graddagar är hur många grader under 17 varje dygn var, hopräknat för månaden. Fler graddagar betyder
+            kallare väder och mer värme. Under siffran står månadens medeltemperatur.
+            Allt räknas fram ur SMHI:s öppna temperaturdata. Normalåret är stationens medelvärde
             1991–2020. Du kan också fylla i värden från energibolaget för hand, men blanda inte källor.
             Juni till augusti räknas inte om, eftersom nästan all värme då är varmvatten.
           </div>
@@ -7796,7 +7846,7 @@ const chartAxis = (points) => {
   for (let v = min; v <= max + step / 1000; v += step) ticks.push(Math.round(v * 1000) / 1000);
   return { min, max, step, ticks };
 };
-const CHART_NOW = "#8F5F00", CHART_BEFORE = "#8A9199";
+const CHART_NOW = "#8F5F00", CHART_BEFORE = "#8A9199", CHART_TEMP = "#2A5B8C";
 
 // Månadens siffror mot förra månaden och samma månad i fjol, för alla medier.
 function mediaRows(state, allReports, org, report) {
@@ -7969,9 +8019,33 @@ function driftSvar(state, allReports, org, report) {
     points: series((r) => cool(heat(r))),
   };
 
+  const expected = () => {
+    const mwh = vantadVarme(year, now?.klimat, report.month);
+    if (mwh == null) return "";
+    const a = now.klimat, b = year.klimat;
+    const want = Math.round(pctDiff(mwh, year.mwh)), got = Math.round(pctDiff(now.mwh, year.mwh));
+    const change = (v, up, down, same) => (v === 0 ? same : `${v > 0 ? up : down} med ${Math.abs(v)} %`);
+    const grader = a.temp != null && b.temp != null ? round1(a.temp - b.temp) : null;
+    const colder = grader != null && Math.abs(grader) >= 0.1
+      ? `${fmtNum(Math.abs(grader), 1)} ${Math.abs(grader) === 1 ? "grad" : "grader"} ${grader < 0 ? "kallare" : "varmare"} än`
+      : Math.round(pctDiff(a.faktisk, b.faktisk)) === 0 ? "ungefär lika kall som" : a.faktisk > b.faktisk ? "kallare än" : "varmare än";
+    const left = now.mwh - mwh;
+    const month = monthName(report.month);
+    return [
+      `${month[0].toUpperCase()}${month.slice(1)} var ${colder} i fjol (${fmtNum(a.faktisk, 0)} graddagar mot ${fmtNum(b.faktisk, 0)}).`,
+      `Då väntas fjärrvärmen ${change(want, "öka", "minska", "vara oförändrad")}, till ${num(mwh)} MWh.`,
+      `Den ${change(got, "ökade", "minskade", "var oförändrad")}.`,
+      Math.abs(pctDiff(now.mwh, mwh)) < 3
+        ? "Förändringen förklaras alltså av vädret."
+        : `Det är ${num(Math.abs(left))} MWh ${left > 0 ? "mer" : "mindre"} än vädret förklarar.`,
+    ].join(" ");
+  };
+
+  const heatItem = usage("heat", "Hur mycket fjärrvärme går det åt?", (r) => { const k = heat(r); return k ? (allKorr ? k.korr : k.mwh) : null; },
+      rows.heat.korr ? " Vädret är borträknat." : " Vädret är inte borträknat.");
+
   return [
-    usage("heat", "Hur mycket fjärrvärme går det åt?", (r) => { const k = heat(r); return k ? (allKorr ? k.korr : k.mwh) : null; },
-      rows.heat.korr ? " Vädret är borträknat." : " Vädret är inte borträknat."),
+    heatItem && { ...heatItem, expected: expected() },
     cooling,
     usage("water", "Hur mycket vatten går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "waterMeters") : null)),
     usage("el", "Hur mycket el går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "elMeters") : null)),
@@ -8095,6 +8169,12 @@ function SvarKort({ item, comment }) {
       </div>
       <div style={{ fontSize: 14, color: "#5D564B" }}>{item.detail}</div>
       {item.trend && <div style={{ fontSize: 14, color: "#5D564B", whiteSpace: "pre-line" }}>{item.trend}</div>}
+      {item.expected && (
+        <div style={{ fontSize: 14, background: "#F6F1E6", borderRadius: 4, padding: "10px 12px", marginTop: 10 }}>
+          <strong>Vad vädret borde ha gett</strong>
+          <div style={{ marginTop: 2 }}>{item.expected}</div>
+        </div>
+      )}
       <CompareChart item={item} />
       <KommentarFalt compact label="Kommentar" placeholder="Vad beror förändringen på? Följer med i rapporten." saved={item.kommentar} {...comment} />
     </section>
@@ -8123,6 +8203,126 @@ function LockNote({ report }) {
     <p style={{ margin: "0 0 14px", fontSize: 14, color: "#5D564B" }}>
       🔒 Siffrorna för {monthLabel(report.month)} är låsta. Ändrade inställningar påverkar dem inte.
     </p>
+  );
+}
+
+/* Temperaturen ovanför, fjärrvärmen under, med samma månader på samma plats. Två separata
+   axlar i stället för en gemensam, så att skalorna inte går att läsa fel. */
+function VaderGraf({ state, allReports, org, report }) {
+  const [hover, setHover] = useState(null);
+  const byMonth = new Map(allReports.filter((r) => r.orgId === org.id).map((r) => [r.month, r]));
+  const points = Array.from({ length: 12 }, (_, i) => shiftMonth(report.month, i - 11)).map((ym) => {
+    const r = byMonth.get(ym);
+    const k = r ? dhKpis(state, allReports, org, r) : null;
+    const y = r ? reportPrevYear(allReports, r) : null;
+    const mwh = k && k.mwh >= 0 ? k.mwh : null;
+    return {
+      ym,
+      // En klarmarkerad månad visar det vädret som låstes med den.
+      temp: (manadstemp(k?.klimat, ym) || manadstemp(klimatForMonth(state, org, ym), ym))?.faktisk ?? null,
+      mwh,
+      want: mwh != null && y ? vantadVarme(dhKpis(state, allReports, org, y), k.klimat, ym) : null,
+    };
+  });
+  const both = points.filter((p) => p.temp != null && p.mwh != null).length;
+  const months = (list) => list.map((p) => monthName(p.ym)).join(", ");
+  const judged = points.filter((p) => p.want > 0);
+  const over = judged.filter((p) => pctDiff(p.mwh, p.want) > 10);
+  const under = judged.filter((p) => pctDiff(p.mwh, p.want) < -10);
+  const noTemp = points.filter((p) => p.mwh != null && p.temp == null);
+
+  const W = 420, H = 300, L = 40, R = 8;
+  const band = (W - L - R) / points.length;
+  const x = (i) => L + band * (i + 0.5);
+  const panel = (values, top, bottom) => {
+    const axis = chartAxis(values.map((v) => ({ now: v })));
+    return { axis, y: (v) => top + (1 - (v - axis.min) / (axis.max - axis.min)) * (bottom - top) };
+  };
+  const t = panel(points.map((p) => p.temp), 24, 118);
+  const m = panel(points.flatMap((p) => [p.mwh, p.want]), 156, 276);
+  let pen = false;
+  const line = points.map((p, i) => {
+    if (p.temp == null) { pen = false; return ""; }
+    const cmd = `${pen ? "L" : "M"}${x(i).toFixed(1)} ${t.y(p.temp).toFixed(1)}`;
+    pen = true;
+    return cmd;
+  }).join("");
+  const grid = ({ axis, y }) => axis.ticks.map((v) => (
+    <g key={v}>
+      <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={v === 0 ? "#B9AD96" : "#E8DFCD"} strokeWidth="1" />
+      <text x={L - 7} y={y(v) + 4} textAnchor="end" fontSize="11.5" fill="#5D564B">{fmtNum(v, axis.step < 1 ? 1 : 0).replace("-", "−")}</text>
+    </g>
+  ));
+  const n = hover ?? points.length - 1;
+  const p = points[n];
+  const num = (v) => fmtNum(v, Math.abs(v) < 100 ? 1 : 0);
+  const legend = (mark, text) => (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span aria-hidden="true" style={mark} />{text}</span>
+  );
+
+  return (
+    <div style={{ ...S.panel, marginBottom: 14, display: "flex", flexWrap: "wrap", gap: "14px 32px" }}>
+      <div style={{ flex: "1 1 260px" }}>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#5D564B" }}>Följer värmen vädret?</h3>
+        <div style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.25, margin: "6px 0 4px" }}>
+          {!judged.length ? "Går inte att bedöma än" : over.length || under.length ? "Inte alla månader" : "Ja"}
+        </div>
+        <div style={{ fontSize: 14, color: "#5D564B", display: "grid", gap: 8 }}>
+          <div>När temperaturen går ner ska staplarna gå upp, och tvärtom.</div>
+          {judged.length > 0 && <div>Strecket visar vad vädret borde ha gett, utifrån samma månad i fjol. Går stapeln tydligt över strecket beror det på något annat än kylan.</div>}
+          {over.length > 0 && <div style={{ color: "#1C1915" }}><strong>Mer värme än vädret förklarar:</strong> {months(over)}.</div>}
+          {under.length > 0 && <div style={{ color: "#1C1915" }}><strong>Mindre värme än väntat:</strong> {months(under)}.</div>}
+          {!judged.length && <div>Bedömningen kommer när det finns fjärrvärme och graddagar för samma månad i fjol.</div>}
+          {noTemp.length > 0 && <div>Temperatur saknas för {noTemp.length > 3 ? `${noTemp.length} månader` : months(noTemp)}. Hämta graddagarna under Inställningar.</div>}
+        </div>
+      </div>
+      <div style={{ flex: "2 1 300px", maxWidth: 640, minWidth: 0 }}>
+        {both < 2 ? (
+          <div style={S.rowSub}>Grafen visas när det finns både temperatur och fjärrvärme för två månader.</div>
+        ) : (
+          <>
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              role="img"
+              aria-label={`Utetemperatur och fjärrvärme per månad, ${monthLabel(points[0].ym)} till ${monthLabel(report.month)}.`}
+              style={{ display: "block", width: "100%", height: "auto", touchAction: "pan-y" }}
+              onPointerMove={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                const at = Math.floor((((e.clientX - box.left) / box.width) * W - L) / band);
+                setHover(Math.min(points.length - 1, Math.max(0, at)));
+              }}
+              onPointerLeave={() => setHover(null)}
+            >
+              <rect x={x(n) - band / 2} y={18} width={band} height={264} fill="#F6F1E6" />
+              <text x={0} y={11} fontSize="12" fontWeight="600" fill="#1C1915">Utetemperatur, °C</text>
+              <text x={0} y={143} fontSize="12" fontWeight="600" fill="#1C1915">Fjärrvärme, MWh</text>
+              {grid(t)}
+              {grid(m)}
+              <path d={line} fill="none" stroke={CHART_TEMP} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+              {points.map((q, i) => (
+                <g key={q.ym}>
+                  {q.temp != null && <circle cx={x(i)} cy={t.y(q.temp)} r={i === n ? 5 : 4} fill={CHART_TEMP} stroke="#FFFCF6" strokeWidth="2" />}
+                  {q.mwh > 0 && <rect x={x(i) - 9} y={m.y(q.mwh)} width="18" height={m.y(0) - m.y(q.mwh)} rx="2" fill={CHART_NOW} />}
+                  {q.want != null && <line x1={x(i) - 13} x2={x(i) + 13} y1={m.y(q.want)} y2={m.y(q.want)} stroke="#FFFCF6" strokeWidth="6" />}
+                  {q.want != null && <line x1={x(i) - 13} x2={x(i) + 13} y1={m.y(q.want)} y2={m.y(q.want)} stroke="#1C1915" strokeWidth="2.5" />}
+                  <text x={x(i)} y={H - 6} textAnchor="middle" fontSize="11.5" fill="#5D564B">{monthShort(q.ym)}</text>
+                </g>
+              ))}
+            </svg>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 13, color: "#5D564B", margin: "4px 0 6px" }}>
+              {legend({ width: 16, height: 3, borderRadius: 2, background: CHART_TEMP }, "Temperatur")}
+              {legend({ width: 10, height: 12, borderRadius: 2, background: CHART_NOW }, "Fjärrvärme")}
+              {judged.length > 0 && legend({ width: 18, height: 3, background: "#1C1915" }, "Väntat utifrån vädret")}
+            </div>
+            <div style={{ fontSize: 14, minHeight: 42 }}>
+              <strong style={{ fontWeight: 600 }}>{monthLabel(p.ym)}:</strong>{" "}
+              {p.temp == null ? "temperatur saknas" : fmtTemp(p.temp)}, {p.mwh == null ? "fjärrvärme saknas" : `${num(p.mwh)} MWh`}
+              {p.want != null && ` (väntat ${num(p.want)} MWh)`}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -8204,6 +8404,7 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
         />
       </div>
 
+      {k && <VaderGraf key={report.id} state={state} allReports={allReports} org={org} report={report} />}
       {svar.length > 0 && <div style={S.svarGrid}>{svar.map((item) => <SvarKort key={item.id} item={item} comment={commentProps(item.id)} />)}</div>}
 
       <details style={{ marginBottom: 14 }}>

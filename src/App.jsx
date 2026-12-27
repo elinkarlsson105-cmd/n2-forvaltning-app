@@ -558,11 +558,111 @@ const normalize = (loaded) => {
 function klimatForMonth(state, org, ym) {
   const src = org?.useOwnKlimat ? org.klimatdata : state.klimatdata;
   const k = src?.[ym];
-  if (!k) return null;
+  const filled = (v) => v != null && v !== "";
+  if (!k || !filled(k.faktisk) || !filled(k.normal)) return null;
   const faktisk = Number(k.faktisk);
   const normal = Number(k.normal);
+  // Juni–augusti räknas som varmvattenmånader (se varmvattenBas) och har så få
+  // graddagar, ibland inga, att kvoten mot normalåret inte säger något.
+  if (isSummer(ym)) return { faktisk, normal, faktor: 1 };
   if (!(faktisk > 0) || !(normal > 0)) return null;
-  return { faktisk, normal };
+  return { faktisk, normal, faktor: normal / faktisk };
+}
+
+/* Graddagar från SMHI:s öppna data. SMHI:s färdiga graddagar är en betaltjänst, men
+   dygnsmedeltemperaturerna är fria. Graddagarna räknas därför fram här med SMHI:s
+   metod: 17 grader minus dygnets medeltemperatur, och noll de dygn då medeltemperaturen
+   når månadens gräns och huset antas klara sig utan uppvärmning. Normalåret är samma
+   stations medelvärde 1991–2020, så att båda talen är räknade på samma sätt. */
+const SMHI_URL = "https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/2";
+const SMHI_STATION = "127310 Sundsvall-Timrå Flygplats";
+const ELDNINGSGRANS = { "04": 12, "05": 10, "06": 10, "07": 10, "08": 11, "09": 12, 10: 13 };
+const NORMALPERIOD = { from: 1991, to: 2020, minst: 25 };
+
+const daysInMonth = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0).getDate();
+
+const isSummer = (ym) => ["06", "07", "08"].includes(ym.slice(5));
+
+// { "2026-01-01": -3.2 } till { "2026-01": 640 }. Högst tre dygn får saknas i en månad,
+// och de räknas då som månadens övriga dygn. På sommaren får fler saknas, eftersom
+// värdet ändå inte används i omräkningen. Pågående månader kommer inte med.
+function graddagarPerManad(temps) {
+  const sums = {};
+  Object.entries(temps).forEach(([day, t]) => {
+    const ym = day.slice(0, 7);
+    const m = (sums[ym] = sums[ym] || { sum: 0, days: 0 });
+    m.days += 1;
+    if (t < (ELDNINGSGRANS[ym.slice(5)] ?? 17)) m.sum += 17 - t;
+  });
+  return Object.fromEntries(
+    Object.entries(sums)
+      .filter(([ym, m]) => ym < thisMonthISO() && daysInMonth(ym) - m.days <= (isSummer(ym) ? 10 : 3))
+      .map(([ym, m]) => [ym, (m.sum / m.days) * daysInMonth(ym)])
+  );
+}
+
+async function smhiGet(path) {
+  // Arkivfilen får annars ligga kvar i webbläsaren i en månad, och då uppstår en lucka
+  // mellan den och filen med de senaste månaderna.
+  const res = await fetch(`${SMHI_URL}${path}`, { cache: "no-cache" });
+  if (!res.ok) throw new Error("SMHI svarade inte som väntat. Försök igen om en stund.");
+  return res;
+}
+
+// Arkivet är kvalitetskontrollerat men saknar de senaste tre månaderna. De fylls på
+// från SMHI:s fil med de senaste fyra.
+async function hamtaGraddagar(stationId) {
+  const [csv, latest] = await Promise.all([
+    smhiGet(`/station/${stationId}/period/corrected-archive/data.csv`).then((r) => r.text()),
+    smhiGet(`/station/${stationId}/period/latest-months/data.json`).then((r) => r.json()),
+  ]);
+  const temps = {};
+  const put = (day, value) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day || "") && value !== "" && Number.isFinite(Number(value))) temps[day] = Number(value);
+  };
+  (latest.value || []).forEach((v) => put(v.ref, v.value));
+  csv.split(/\r?\n/).forEach((line) => {
+    const [, , day, value] = line.split(";");
+    if (value != null) put(day, value);
+  });
+
+  const months = graddagarPerManad(temps);
+  const normal = (mm) => {
+    const list = Object.entries(months)
+      .filter(([ym]) => ym.slice(5) === mm && Number(ym.slice(0, 4)) >= NORMALPERIOD.from && Number(ym.slice(0, 4)) <= NORMALPERIOD.to)
+      .map(([, v]) => v);
+    return list.length >= NORMALPERIOD.minst ? list.reduce((a, v) => a + v, 0) / list.length : null;
+  };
+  const normals = Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((mm) => [mm, normal(mm)])
+  );
+  return Object.fromEntries(
+    Object.entries(months)
+      .filter(([ym]) => normals[ym.slice(5)] != null)
+      .map(([ym, v]) => [ym, { faktisk: Math.round(v), normal: Math.round(normals[ym.slice(5)]) }])
+  );
+}
+
+// Filerna är stora och innehåller alla månader, så de hämtas en gång per dag och station
+// även om man trycker på flera månader efter varandra.
+const graddagarCache = new Map();
+function graddagarFor(stationId) {
+  const key = `${stationId} ${todayISO()}`;
+  if (!graddagarCache.has(key)) {
+    const job = hamtaGraddagar(stationId);
+    job.catch(() => graddagarCache.delete(key));
+    graddagarCache.set(key, job);
+  }
+  return graddagarCache.get(key);
+}
+
+// Stationer som mäter idag och har mätt under hela normalperioden.
+async function hamtaStationer() {
+  const { station = [] } = await smhiGet(".json").then((r) => r.json());
+  return station
+    .filter((s) => s.active && s.from <= Date.UTC(NORMALPERIOD.from, 0, 2))
+    .map((s) => `${s.id ?? s.key} ${s.name}`)
+    .sort((a, b) => a.slice(a.indexOf(" ")).localeCompare(b.slice(b.indexOf(" ")), "sv"));
 }
 
 // Hittar samma förenings rapport för samma månad föregående år (för jämförelser).
@@ -619,7 +719,7 @@ function dhKpis(state, allReports, org, report) {
   //   E_korr = E_vv + (E_total − E_vv) × (GD_normal / GD_faktisk)
   const vv = Math.min(varmvattenBas(allReports, org), mwh);
   const uppv = mwh - vv;
-  const korr = klimat ? vv + uppv * (klimat.normal / klimat.faktisk) : null;
+  const korr = klimat ? vv + uppv * klimat.faktor : null;
   const summaAtemp = orgAtemp(state, org);
   const atemp = summaAtemp > 0 ? summaAtemp : null;
   return {
@@ -993,7 +1093,7 @@ const GLOBAL_CSS = `${FONT_IMPORT}
              tokiga sida vid sida eftersom iOS ritar datumfältet brett. */
           .fk-form-row, .fk-guide-fact { grid-template-columns: 1fr !important; }
         }
-        /* Namnet på delen man är i. Bredvid loggan på bred skärm, på egen rad i mobilen. */
+        /* Namnet på delen man är i. Visas inte på startsidan, som redan har det som rubrik. Bredvid loggan på bred skärm, på egen rad i mobilen. */
         .fk-del-namn { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 25px; font-weight: 600; line-height: 1; color: #F6F1E6; border-left: 1px solid rgba(201, 160, 70, 0.55); padding: 8px 0 10px 16px; margin-left: 4px; white-space: nowrap; }
         .fk-del-rad { display: none; }
         @media (max-width: 640px) {
@@ -1787,10 +1887,10 @@ function DriftrapportDel({ state, setState, sub, goTo, actor, notify, saving, la
           <a {...link(DRIFT_PATH)} aria-label="Driftrapport, till listan" style={{ display: "flex" }}>
             <img src="/n2-logo-full-white.png" alt="N2" style={S.headerLogo} />
           </a>
-          <span className="fk-del-namn">Driftrapport</span>
+          {org && <span className="fk-del-namn">Driftrapport</span>}
           <div style={S.subtitle}>{savedText(saving, lastSavedAt, "")}</div>
         </div>
-        <span className="fk-del-namn fk-del-rad" aria-hidden="true">Driftrapport</span>
+        {org && <span className="fk-del-namn fk-del-rad" aria-hidden="true">Driftrapport</span>}
         <nav style={S.ownNav}>
           <a {...link("/")} style={S.ownNavLink}>N2-appen</a>
           <button type="button" onClick={() => supabase.auth.signOut()} style={S.logoutBtn} className="fk-btn">
@@ -6664,6 +6764,7 @@ const BACKUP_LABELS = {
   invoiceBasis: "Faktureringsunderlag",
   utilityReports: "Driftrapporter",
   klimatdata: "Graddagar (klimatdata)",
+  klimatstation: "Väderstation för graddagar",
   rapportlogg: "Rapportlogg",
   nextOrderNumber: "Nästa ordernummer",
 };
@@ -6974,9 +7075,10 @@ function dayGridPeriods(interval, nextDueISO) {
    slå på en egen serie per förening (säkerhetsfunktion vid annan leverantör). */
 function GraddagarPanel({ state, setState, org, notify }) {
   const [open, setOpen] = useState(false);
-  const [year, setYear] = useState(new Date().getFullYear());
+  // Året för den senast avslutade månaden, så att december syns även i januari.
+  const [year, setYear] = useState(Number(shiftMonth(thisMonthISO(), -1).slice(0, 4)));
   // Ändringar hamnar först i ett utkast och skrivs till riktiga datat när
-  // man trycker "Spara graddagar" — så att man aktivt bekräftar, precis som
+  // man trycker "Spara ändringar" — så att man aktivt bekräftar, precis som
   // i de andra formulären. { "2026-01": { faktisk: 820, normal: 750 } }
   const [draft, setDraft] = useState({});
   const dirty = Object.keys(draft).length > 0;
@@ -7002,7 +7104,8 @@ function GraddagarPanel({ state, setState, org, notify }) {
     }
     const merged = { ...source };
     Object.entries(draft).forEach(([ym, fields]) => {
-      merged[ym] = { ...merged[ym], ...fields };
+      // Ändrat för hand: då är värdet inte längre SMHI:s.
+      merged[ym] = { ...merged[ym], ...fields, hamtad: null, station: null };
     });
     if (useOwn) {
       setState({
@@ -7014,17 +7117,77 @@ function GraddagarPanel({ state, setState, org, notify }) {
       setState({ ...state, klimatdata: merged });
       notify("Graddagar sparade (gemensam serie — gäller alla föreningar)");
     }
-    setDraft({});
+    discardDraft();
     // Stäng panelen när ändringarna är bekräftade — som ett avslutat formulär.
     setOpen(false);
   };
 
-  const discardDraft = () => setDraft({});
+  const discardDraft = () => {
+    setDraft({});
+    setFetched(null);
+  };
+
+  // Stationen hör till serien: en gemensam, och en egen för föreningar med egen serie.
+  const station = (useOwn ? org.klimatstation : state.klimatstation) || SMHI_STATION;
+  const stationName = (s) => s.slice(s.indexOf(" ") + 1);
+  const [stations, setStations] = useState(null);
+  // Det som hämtas just nu: en månad, "alla" eller "stationer".
+  const [busy, setBusy] = useState(null);
+  // Beskedet efter en hämtning: { text } eller { error }.
+  const [fetched, setFetched] = useState(null);
+
+  const run = async (id, job) => {
+    setBusy(id);
+    setFetched(null);
+    try {
+      await job();
+    } catch (e) {
+      setFetched({
+        error: e instanceof TypeError ? "Det gick inte att nå SMHI. Kontrollera uppkopplingen och försök igen." : e.message,
+      });
+    }
+    setBusy(null);
+  };
+
+  // Hämtar och sparar direkt. Bara de månader man bett om ändras.
+  const fetchMonths = (id, list) =>
+    run(id, async () => {
+      const all = await graddagarFor(station.split(" ")[0]);
+      const found = list.filter((ym) => all[ym]);
+      const missing = list.filter((ym) => !all[ym]);
+      if (found.length) {
+        const add = Object.fromEntries(found.map((ym) => [ym, { ...all[ym], hamtad: todayISO(), station }]));
+        setState((s) =>
+          useOwn
+            ? { ...s, organizations: s.organizations.map((o) => (o.id === org.id ? { ...o, klimatdata: { ...o.klimatdata, ...add } } : o)) }
+            : { ...s, klimatdata: { ...s.klimatdata, ...add } }
+        );
+        setDraft((d) => Object.fromEntries(Object.entries(d).filter(([ym]) => !add[ym])));
+        setFetched({ text: `Hämtat och sparat: ${found.map(monthLabel).join(", ")}.` });
+      }
+      if (missing.length) {
+        setFetched({
+          error: `${found.length ? `${found.length} månader är hämtade. ` : ""}SMHI saknar mätningar för ${missing.map(monthLabel).join(", ")} på den här stationen. Fyll i för hand eller byt station.`,
+        });
+      }
+    });
+
+  const pickStation = (value) => {
+    discardDraft();
+    setStations(null);
+    setState((s) =>
+      useOwn
+        ? { ...s, organizations: s.organizations.map((o) => (o.id === org.id ? { ...o, klimatstation: value } : o)) }
+        : { ...s, klimatstation: value }
+    );
+    notify(`Väderstation: ${stationName(value)}`);
+  };
 
   const toggleOwn = (checked) => {
     // Byte av serie kastar osparade ändringar — annars är det otydligt vilken
     // serie utkastet skulle ha hamnat i.
-    setDraft({});
+    discardDraft();
+    setStations(null);
     setState({
       ...state,
       organizations: state.organizations.map((o) => (o.id === org.id ? { ...o, useOwnKlimat: checked } : o)),
@@ -7037,6 +7200,17 @@ function GraddagarPanel({ state, setState, org, notify }) {
   };
 
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+  const filledIn = (ym) => ["faktisk", "normal"].every((f) => source[ym]?.[f] != null && source[ym][f] !== "");
+  const ended = months.filter((ym) => ym < thisMonthISO());
+  const empty = ended.filter((ym) => !filledIn(ym));
+  const fromStation = (ym) => filledIn(ym) && source[ym].hamtad && source[ym].station === station;
+  const statusOf = (ym) => {
+    if (ym === thisMonthISO()) return "Månaden är inte slut";
+    if (ym > thisMonthISO()) return "";
+    if (!filledIn(ym)) return "Inte hämtad";
+    if (!source[ym].hamtad) return "Ifylld för hand";
+    return `✓ Hämtad ${fmtDate(source[ym].hamtad)}${fromStation(ym) ? "" : `, ${stationName(source[ym].station)}`}`;
+  };
 
   return (
     <div style={{ ...S.checklistCard, marginBottom: 14 }}>
@@ -7046,7 +7220,8 @@ function GraddagarPanel({ state, setState, org, notify }) {
           <div style={{ ...S.rowSub, marginTop: 2 }}>
             {useOwn
               ? `Egen serie för ${org.name} — används i stället för den gemensamma.`
-              : "Gemensam serie — samma graddagar används för alla föreningar."}
+              : "Gemensam serie — samma graddagar används för alla föreningar."}{" "}
+            {ended.length > 0 && `${year}: ${ended.length - empty.length} av ${ended.length} månader klara.`}
           </div>
         </div>
         <button style={S.stampBtn} className="fk-btn" onClick={() => setOpen(!open)}>
@@ -7062,49 +7237,103 @@ function GraddagarPanel({ state, setState, org, notify }) {
               Egen graddagsserie för {org.name} (annan fjärrvärmeleverantör)
             </label>
           )}
+          <div style={{ background: "#F6F1E6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 14, marginBottom: 14 }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+              <div style={{ fontSize: 14 }}>
+                Väderstation: <strong>{stationName(station)}</strong>
+              </div>
+              {!stations && (
+                <button type="button" style={S.secondaryBtn} className="fk-btn" disabled={!!busy} onClick={() => run("stationer", async () => setStations(await hamtaStationer()))}>
+                  {busy === "stationer" ? "Hämtar …" : "Byt väderstation"}
+                </button>
+              )}
+            </div>
+            {stations ? (
+              <label style={{ ...S.rowSub, display: "block", marginTop: 10 }}>
+                Väderstation närmast {useOwn ? "föreningen" : "föreningarna"}
+                <select className="fk-input" style={{ ...S.input, display: "block", marginTop: 4, maxWidth: 360 }} value={station} onChange={(e) => pickStation(e.target.value)}>
+                  {!stations.includes(station) && <option value={station}>{stationName(station)}</option>}
+                  {stations.map((s) => (
+                    <option key={s} value={s}>{stationName(s)}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div style={{ ...S.rowSub, marginTop: 8 }}>
+                Tryck på Hämta vid en månad när den är slut. Värdet sparas direkt
+                {useOwn ? ` för ${org.name}` : " och gäller alla föreningar"}. Klarmarkerade rapporter ändras inte.
+              </div>
+            )}
+            <div role="status">
+              {fetched && (
+                <div style={{ fontSize: 14, marginTop: 10, color: fetched.error ? "#A62F1E" : "#2F6B47" }}>{fetched.error || fetched.text}</div>
+              )}
+            </div>
+          </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
             <button style={S.stampBtn} className="fk-btn" onClick={() => setYear(year - 1)}>‹</button>
             <strong>{year}</strong>
             <button style={S.stampBtn} className="fk-btn" onClick={() => setYear(year + 1)}>›</button>
+            {ended.length > 0 && (
+              <span style={{ ...S.rowSub, marginLeft: 6 }}>{ended.length - empty.length} av {ended.length} månader klara</span>
+            )}
+            {empty.length > 1 && (
+              <button type="button" style={{ ...S.linkBtn, marginLeft: "auto", minHeight: 38 }} disabled={!!busy} onClick={() => fetchMonths("alla", empty)}>
+                {busy === "alla" ? "Hämtar …" : `Hämta alla ${empty.length} som saknas`}
+              </button>
+            )}
           </div>
           <div style={{ overflowX: "auto" }}>
             <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
               <thead>
                 <tr style={{ textAlign: "left", color: "#5D564B" }}>
                   <th style={{ padding: "4px 8px 4px 0" }}>Månad</th>
-                  <th style={{ padding: "4px 8px" }}>Faktiska graddagar</th>
-                  <th style={{ padding: "4px 8px" }}>Normalår</th>
+                  <th style={{ padding: "4px 6px" }}>Faktiska</th>
+                  <th style={{ padding: "4px 6px" }}>Normalår</th>
+                  <th><span className="fk-sr">Hämta</span></th>
                 </tr>
               </thead>
               <tbody>
                 {months.map((ym) => (
                   <tr key={ym} style={{ borderTop: "1px solid #DDD2BD" }}>
-                    <td style={{ padding: "4px 8px 4px 0", whiteSpace: "nowrap" }}>{monthLabel(ym)}</td>
+                    <td style={{ padding: "6px 8px 6px 0" }}>
+                      {monthLabel(ym)}
+                      <div style={{ fontSize: 12, color: fromStation(ym) ? "#2F6B47" : "#5D564B" }}>{statusOf(ym)}</div>
+                    </td>
                     {["faktisk", "normal"].map((field) => (
-                      <td key={field} style={{ padding: "4px 8px" }}>
+                      <td key={field} style={{ padding: "4px 6px" }}>
                         <input
                           className="fk-input"
-                          style={{ ...S.input, maxWidth: 110, padding: "6px 8px" }}
+                          style={{ ...S.input, width: "100%", minWidth: 58, maxWidth: 110, padding: "6px 8px" }}
                           type="number"
                           min="0"
+                          aria-label={`${field === "faktisk" ? "Faktiska graddagar" : "Normalår"} ${monthLabel(ym)}`}
                           value={displayValue(ym, field)}
                           placeholder="—"
                           onChange={(e) => setValue(ym, field, e.target.value)}
                         />
                       </td>
                     ))}
+                    <td style={{ padding: "4px 0 4px 6px", textAlign: "right" }}>
+                      {ended.includes(ym) && !fromStation(ym) && (
+                        <button type="button" style={S.stampBtn} className="fk-btn" aria-label={`Hämta ${monthLabel(ym)}`} disabled={!!busy} onClick={() => fetchMonths(ym, [ym])}>
+                          {busy === ym ? "…" : "Hämta"}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <div style={{ ...S.rowSub, marginTop: 8 }}>
-            Hämtas t.ex. från SMHI eller energibolaget. Utan graddagar visas fortfarande faktisk
-            förbrukning, Q/W och kWh/m² — normalårskorrigeringen tillkommer när serien är ifylld.
+            Graddagarna räknas fram ur SMHI:s öppna temperaturdata. Normalåret är stationens medelvärde
+            1991–2020. Du kan också fylla i värden från energibolaget för hand, men blanda inte källor.
+            Juni till augusti räknas inte om, eftersom nästan all värme då är varmvatten.
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
             <button style={S.addBtn} className="fk-btn" onClick={saveDraft}>
-              Spara graddagar
+              Spara ändringar
             </button>
             {dirty && (
               <>

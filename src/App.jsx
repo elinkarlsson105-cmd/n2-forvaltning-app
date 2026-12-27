@@ -220,6 +220,10 @@ const normalizeOrganization = (o) => ({
   // Var mätarna sitter. Rent referensinformation för dig som är ute och läser av
   // — den påverkar ingen beräkning, eftersom avläsningen ändå är en per förening.
   matarplatser: o.matarplatser || {},
+  // Föreningens mätare, som fylls i en gång under Driftrapport → Mätare och sedan
+  // ligger färdiga i varje ny rapport. null = inte ifyllt ännu.
+  // { waterMeters: [{ id, nr, namn, plats }], elMeters: [...], ucNr, ucPlats, dolda: ["exp"] }
+  matare: o.matare || null,
 });
 
 const startDatumFor = (state, propertyId) => {
@@ -298,6 +302,7 @@ const normalizeMeters = (list, legacyNr, legacyValue) => {
     .map((m) => ({
       id: m.id || uid(),
       nr: (m.nr || "").toString(),
+      namn: m.namn || "",
       value: m.value === "" || m.value == null ? null : Number(m.value),
     }))
     .filter((m) => m.nr !== "" || m.value != null);
@@ -368,15 +373,17 @@ function utilityConsumption(allReports, report, field) {
     .filter((r) => r.orgId === report.orgId && r.month < report.month && r[field] != null)
     .sort((a, b) => (a.month < b.month ? 1 : -1))[0];
   if (!previous) return null;
-  return Math.round((current - previous[field]) * 100) / 100;
+  const diff = Math.round((current - previous[field]) * 100) / 100;
+  // Bytt mätare i undercentralen: den nya börjar om, så skillnaden säger inget.
+  if (diff < 0 && field.startsWith("dhMeter") && differentNr(report.dhMeterNr, previous.dhMeterNr)) return null;
+  return diff;
 }
 
 // Förbrukning för EN mätare i en rapport = skillnaden mot samma mätare i
 // närmast föregående månad för föreningen. Mätare matchas i första hand på
 // nummer (robust mellan månader även om ordningen ändras), annars på position
 // i listan. Returnerar null om det saknas en tidigare avläsning att jämföra mot.
-function meterConsumption(allReports, report, kind, meter, index) {
-  if (!meter || meter.value == null) return null;
+function previousMeter(allReports, report, kind, meter, index) {
   const prev = allReports
     .filter(
       (r) =>
@@ -389,9 +396,20 @@ function meterConsumption(allReports, report, kind, meter, index) {
   if (!prev) return null;
   let match = null;
   if (meter.nr) match = prev[kind].find((m) => m.nr && m.nr === meter.nr);
+  if (!match && meter.namn) match = prev[kind].find((m) => m.namn === meter.namn);
   if (!match) match = prev[kind][index];
-  if (!match || match.value == null) return null;
-  return Math.round((meter.value - match.value) * 100) / 100;
+  return match && match.value != null ? match : null;
+}
+
+const differentNr = (a, b) => !!a && !!b && a !== b;
+
+function meterConsumption(allReports, report, kind, meter, index) {
+  if (!meter || meter.value == null) return null;
+  const match = previousMeter(allReports, report, kind, meter, index);
+  if (!match) return null;
+  const diff = Math.round((meter.value - match.value) * 100) / 100;
+  // Bytt mätare: den nya börjar om från noll, så skillnaden säger inget.
+  return diff < 0 && differentNr(meter.nr, match.nr) ? null : diff;
 }
 
 // Summerad förbrukning för alla mätare av ett slag ("waterMeters"/"elMeters")
@@ -653,7 +671,7 @@ function dhDeviations(state, allReports, org) {
     );
   }
   if (!now.klimat) {
-    infos.push("Graddagar saknas för månaden — normalårskorrigering kunde inte göras. Fyll i under Graddagar nedan.");
+    infos.push("Graddagar saknas för månaden — normalårskorrigering kunde inte göras. Fyll i dem under Inställningar.");
   }
   if (!(orgAtemp(state, org) > 0)) {
     infos.push("Atemp saknas — kWh/m² kan inte räknas. Fyll i Atemp under Redigera förening.");
@@ -1294,7 +1312,7 @@ function AuthenticatedApp({ session }) {
       <DriftrapportDel
         state={state}
         setState={setState}
-        orgId={path.slice(DRIFT_PATH.length + 1)}
+        sub={path.slice(DRIFT_PATH.length + 1)}
         goTo={goTo}
         actor={actorName}
         notify={notify}
@@ -1626,9 +1644,12 @@ function usePath() {
 }
 
 // Startsidan listar föreningarna. Väljer man en öppnas dess driftrapporter.
-function DriftrapportDel({ state, setState, orgId, goTo, actor, notify, saving, lastSavedAt, error, retry, toast }) {
+function DriftrapportDel({ state, setState, sub, goTo, actor, notify, saving, lastSavedAt, error, retry, toast }) {
   const organizations = state.organizations || [];
+  const [orgId, view] = sub.split("/");
   const org = organizations.find((o) => o.id === orgId) || null;
+  const settings = view === "installningar";
+  const orgPath = `${DRIFT_PATH}/${orgId}`;
 
   const link = (to) => ({
     href: to,
@@ -1657,23 +1678,41 @@ function DriftrapportDel({ state, setState, orgId, goTo, actor, notify, saving, 
         </nav>
       </header>
 
-      <section style={S.ownHero}>
+      <section style={{ ...S.ownHero, ...(org ? { paddingBottom: 0 } : {}) }}>
         {org && <a {...link(DRIFT_PATH)} style={S.ownBack}>← Alla föreningar</a>}
         <h1 style={S.ownHeroTitle}>{org ? org.name : "Driftrapport"}</h1>
         {!org && <p style={S.ownHeroText}>Välj förening för att registrera mätvärden, följa förbrukningen och skicka rapporten.</p>}
+        {org && (
+          <nav style={S.ownTabs} aria-label="Delar">
+            <a {...link(orgPath)} aria-current={settings ? undefined : "page"} style={{ ...S.tabBtn, ...S.ownTab, ...(settings ? {} : S.tabBtnActive) }}>
+              Rapporter
+            </a>
+            <a {...link(`${orgPath}/installningar`)} aria-current={settings ? "page" : undefined} style={{ ...S.tabBtn, ...S.ownTab, ...(settings ? S.tabBtnActive : {}) }}>
+              Inställningar
+            </a>
+          </nav>
+        )}
       </section>
 
       <main style={S.main} className="fk-scroll">
         {org ? (
-          <Driftrapporter
-            key={org.id}
-            state={state}
-            setState={setState}
-            scopedProps={state.properties.filter((p) => p.orgId === org.id)}
-            selectedOrg={org}
-            actor={actor}
-            notify={notify}
-          />
+          // Båda delarna finns kvar när man byter flik, så att inget halvskrivet försvinner.
+          <React.Fragment key={org.id}>
+            <div hidden={settings}>
+              <Driftrapporter
+                state={state}
+                setState={setState}
+                scopedProps={state.properties.filter((p) => p.orgId === org.id)}
+                selectedOrg={org}
+                actor={actor}
+                notify={notify}
+                onOpenSettings={() => goTo(`${orgPath}/installningar`)}
+              />
+            </div>
+            <div hidden={!settings}>
+              <DriftInstallningar state={state} setState={setState} org={org} notify={notify} />
+            </div>
+          </React.Fragment>
         ) : organizations.length === 0 ? (
           <EmptyNote text="Inga föreningar ännu. Lägg till den första i N2-appen." />
         ) : (
@@ -7102,7 +7141,200 @@ function FlerarsMatris({ state, allReports, org }) {
   );
 }
 
-function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, notify }) {
+/* --- Föreningens mätare --- */
+
+const METER_KINDS = [
+  { kind: "waterMeters", title: "Vattenmätare", del: "vatten", add: "+ Lägg till vattenmätare" },
+  { kind: "elMeters", title: "Elmätare", del: "el", add: "+ Lägg till elmätare" },
+];
+const RAPPORTDELAR = [
+  { id: "vatten", label: "Vatten" },
+  { id: "el", label: "El" },
+  { id: "uc", label: "Undercentral" },
+  { id: "rad", label: "Radiatorkrets", under: "uc" },
+  { id: "tapp", label: "Tappvattenkrets", under: "uc" },
+  { id: "exp", label: "Expansionskärl", under: "uc" },
+];
+
+// Utgångsläge: det som redan är sparat, annars mätarna i den senaste rapporten.
+const matareDraft = (org, latest) => {
+  const row = (m) => ({ id: m.id || uid(), nr: m.nr || "", namn: m.namn || "", plats: m.plats || "" });
+  const rows = (kind) => {
+    const list = (org.matare ? org.matare[kind] : latest?.[kind]) || [];
+    return list.length ? list.map(row) : [row({})];
+  };
+  return {
+    waterMeters: rows("waterMeters"),
+    elMeters: rows("elMeters"),
+    ucNr: org.matare ? org.matare.ucNr || "" : latest?.dhMeterNr || "",
+    ucPlats: org.matare?.ucPlats || "",
+    dolda: org.matare?.dolda || [],
+  };
+};
+
+function MatarePanel({ org, latest, onSave }) {
+  const [draft, setDraft] = useState(null); // null = stängd
+  const saved = org.matare;
+  const shows = (id) => !draft.dolda.includes(id);
+  const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
+  const setRow = (kind, id, key, value) =>
+    setDraft((d) => ({ ...d, [kind]: d[kind].map((m) => (m.id === id ? { ...m, [key]: value } : m)) }));
+
+  const save = (e) => {
+    e.preventDefault();
+    const rows = (list) =>
+      list
+        .map((m) => ({ id: m.id, nr: m.nr.trim(), namn: m.namn.trim(), plats: m.plats.trim() }))
+        .filter((m) => m.nr || m.namn || m.plats);
+    onSave({
+      waterMeters: rows(draft.waterMeters),
+      elMeters: rows(draft.elMeters),
+      ucNr: draft.ucNr.trim(),
+      ucPlats: draft.ucPlats.trim(),
+      dolda: draft.dolda,
+    });
+    setDraft(null);
+  };
+
+  const summary = saved
+    ? [
+        ...METER_KINDS.filter((k) => !saved.dolda.includes(k.del)).map((k) => `${k.title}: ${saved[k.kind].length || "ingen angiven"}`),
+        !saved.dolda.includes("uc") && `Undercentral${saved.ucNr ? `: ${saved.ucNr}` : ""}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "Fyll i mätarna en gång, så ligger de färdiga i varje ny rapport.";
+
+  return (
+    <div style={S.panel}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={S.cardHeading}>Mätare</div>
+          <div style={S.rowSub}>{summary}</div>
+        </div>
+        <button
+          type="button"
+          style={S.stampBtn}
+          className="fk-btn"
+          onClick={() => setDraft(draft ? null : matareDraft(org, latest))}
+        >
+          {draft ? "Avbryt" : saved ? "Ändra mätare" : "Fyll i mätare"}
+        </button>
+      </div>
+
+      {draft && (
+        <form onSubmit={save} style={{ ...S.formStack, margin: "16px 0 0" }}>
+          {!saved && latest && (
+            <div style={{ ...S.rowSub, margin: 0 }}>Numren är hämtade från {monthLabel(latest.month)}. Kontrollera och spara.</div>
+          )}
+          <FormSubBox title="Det här läser du av">
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 18px" }}>
+              {RAPPORTDELAR.map((d) => {
+                const off = d.under && !shows(d.under);
+                return (
+                  <label key={d.id} style={{ ...S.checkRow, minHeight: 36, opacity: off ? 0.5 : 1 }}>
+                    <input
+                      type="checkbox"
+                      style={S.checkbox}
+                      disabled={!!off}
+                      checked={!off && shows(d.id)}
+                      onChange={() => set({ dolda: shows(d.id) ? [...draft.dolda, d.id] : draft.dolda.filter((x) => x !== d.id) })}
+                    />
+                    {d.label}
+                  </label>
+                );
+              })}
+            </div>
+          </FormSubBox>
+
+          {METER_KINDS.filter((k) => shows(k.del)).map((k) => (
+            <FormSubBox key={k.kind} title={k.title}>
+              {draft[k.kind].map((m) => (
+                <div key={m.id} style={S.matarRad}>
+                  <label style={S.label}>
+                    Mätarnummer
+                    <input className="fk-input" style={S.input} value={m.nr} onChange={(e) => setRow(k.kind, m.id, "nr", e.target.value)} />
+                  </label>
+                  <label style={S.label}>
+                    Namn
+                    <input className="fk-input" style={S.input} value={m.namn} onChange={(e) => setRow(k.kind, m.id, "namn", e.target.value)} placeholder="t.ex. Övre" />
+                  </label>
+                  <label style={S.label}>
+                    Plats
+                    <input className="fk-input" style={S.input} value={m.plats} onChange={(e) => setRow(k.kind, m.id, "plats", e.target.value)} placeholder="t.ex. källaren, port 3" />
+                  </label>
+                  <button
+                    type="button"
+                    className="fk-btn"
+                    style={{ ...S.linkBtn, color: "#A62F1E", minHeight: 44 }}
+                    onClick={() => set({ [k.kind]: draft[k.kind].filter((x) => x.id !== m.id) })}
+                  >
+                    Ta bort
+                  </button>
+                </div>
+              ))}
+              <div>
+                <button
+                  type="button"
+                  className="fk-btn"
+                  style={{ ...S.secondaryBtnSmall, color: "#86641F", borderColor: "#86641F" }}
+                  onClick={() => set({ [k.kind]: [...draft[k.kind], { id: uid(), nr: "", namn: "", plats: "" }] })}
+                >
+                  {k.add}
+                </button>
+              </div>
+            </FormSubBox>
+          ))}
+
+          {shows("uc") && (
+            <FormSubBox title="Undercentral">
+              <div style={S.formRow} className="fk-form-row">
+                <label style={S.label}>
+                  Mätarnummer
+                  <input className="fk-input" style={S.input} value={draft.ucNr} onChange={(e) => set({ ucNr: e.target.value })} />
+                </label>
+                <label style={S.label}>
+                  Plats
+                  <input className="fk-input" style={S.input} value={draft.ucPlats} onChange={(e) => set({ ucPlats: e.target.value })} />
+                </label>
+              </div>
+            </FormSubBox>
+          )}
+
+          <div style={{ ...S.rowSub, margin: 0 }}>Har du bytt mätare ändrar du numret här. Tidigare rapporter behåller sitt nummer.</div>
+          <div>
+            <button type="submit" style={S.addBtn} className="fk-btn">Spara mätare</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+// Det som ställs in en gång per förening, skilt från det månatliga arbetet.
+function DriftInstallningar({ state, setState, org, notify }) {
+  const latest = (state.utilityReports || [])
+    .filter((r) => r.orgId === org.id)
+    .reduce((a, r) => (!a || r.month > a.month ? r : a), null);
+  return (
+    <div>
+      <div style={S.sectionHead}>
+        <h2 style={S.h2}>Inställningar</h2>
+      </div>
+      <MatarePanel
+        org={org}
+        latest={latest}
+        onSave={(matare) => {
+          setState({ ...state, organizations: state.organizations.map((o) => (o.id === org.id ? { ...o, matare } : o)) });
+          notify(`Mätare sparade för ${org.name}`);
+        }}
+      />
+      <GraddagarPanel state={state} setState={setState} org={org} notify={notify} />
+    </div>
+  );
+}
+
+function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, notify, onOpenSettings }) {
   // Föreningen för det aktuella urvalet. Rapporten adresseras alltid till
   // föreningen — även när den bara omfattar en av dess fastigheter.
   const org =
@@ -7415,11 +7647,15 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
         </div>
       )}
 
-      {/* Graddagarpanelen (normalår + faktiska graddagar per månad) och
-          effektanalysen är inkopplade igen — normalårskorrigeringen och Q/W
-          bygger på graddagarna. Flerårsöversikten (FlerarsMatris) finns kvar
-          i filen och kan kopplas in på samma sätt när du vill ha den. */}
-      {org && <GraddagarPanel state={state} setState={setState} org={org} notify={notify} />}
+      {org && !org.matare && !showForm && (
+        <div style={{ ...S.rowSub, marginBottom: 14 }}>
+          Fyll i föreningens mätare under{" "}
+          <button type="button" className="fk-btn" style={{ ...S.linkBtn, fontSize: 13, padding: 0, textDecoration: "underline" }} onClick={onOpenSettings}>
+            Inställningar
+          </button>
+          , så ligger de färdiga i varje ny rapport.
+        </div>
+      )}
       {org && <DriftAnalys state={state} allReports={allReports} org={org} />}
 
       {showForm && (
@@ -7668,6 +7904,29 @@ function FormSubBox({ title, children }) {
   );
 }
 
+function MeterName({ meter }) {
+  const title = meter.namn || `Mätare ${meter.nr}`;
+  const sub = [meter.namn && meter.nr && `Nr ${meter.nr}`, meter.plats].filter(Boolean).join(" · ");
+  return (
+    <div style={{ alignSelf: "center" }}>
+      <div style={S.rowTitle}>{title}</div>
+      {sub && <div style={S.rowSub}>{sub}</div>}
+    </div>
+  );
+}
+
+// Förra ställningen bredvid fältet, med varning om den nya är lägre.
+function PreviousReading({ value, previous, unit, newMeter }) {
+  if (newMeter) return <span style={{ fontSize: 12 }}>Ny mätare, ingen tidigare ställning.</span>;
+  if (previous == null) return null;
+  const lower = value !== "" && value != null && Number(value) < previous;
+  return (
+    <span style={{ fontSize: 12, color: lower ? "#A62F1E" : "#5D564B" }}>
+      Förra: {previous} {unit}.{lower ? " Den nya ställningen är lägre, kontrollera siffran." : ""}
+    </span>
+  );
+}
+
 function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
   // Vid NY rapport förifylls ingen månad — man väljer aktivt vilken månad
   // som ska rapporteras. Vid redigering visas förstås rapportens månad.
@@ -7708,9 +7967,21 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
   // Vid REDIGERING: rapportens egna mätare. Vid NY rapport: ärv mätarnumren
   // från förra månaden med tom ställning att fylla i (samma mätare varje
   // månad). Finns ingen tidigare rapport börjar vi med en tom rad.
+  const matare = org?.matare || null;
+  // En dold del visas ändå om rapporten redan har ett värde där.
+  const visar = (id, ...values) => !matare?.dolda.includes(id) || values.some((v) => v != null && v !== "");
+  // Mätaren i föreningens inställningar. Den visas med namn och plats i stället för
+  // ett fält för mätarnummer.
+  const kand = (kind, m) =>
+    (matare?.[kind] || []).find((x) => (m.nr ? x.nr === m.nr : m.namn && x.namn === m.namn)) || null;
+
   const seedMeters = (kind) => {
+    if (!initial && matare) {
+      const rows = matare.dolda.includes(kind === "waterMeters" ? "vatten" : "el") ? [] : matare[kind];
+      return rows.length ? rows.map((m) => ({ id: uid(), nr: m.nr, namn: m.namn, value: "", kand: m })) : [{ id: uid(), nr: "", value: "" }];
+    }
     if (initial && Array.isArray(initial[kind]) && initial[kind].length) {
-      return initial[kind].map((m) => ({ id: m.id || uid(), nr: m.nr || "", value: m.value ?? "" }));
+      return initial[kind].map((m) => ({ id: m.id || uid(), nr: m.nr || "", namn: m.namn || "", value: m.value ?? "", kand: kand(kind, m) }));
     }
     if (!initial && latestPrev && Array.isArray(latestPrev[kind]) && latestPrev[kind].length) {
       return latestPrev[kind].map((m) => ({ id: uid(), nr: m.nr || "", value: "" }));
@@ -7737,7 +8008,22 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
     const vals = list.map((m) => m.value).filter((v) => v !== "" && v != null).map(Number);
     return vals.length ? Math.round(vals.reduce((a, v) => a + v, 0) * 100) / 100 : null;
   };
-  const [dhMeterNr, setDhMeterNr] = useState(initial?.dhMeterNr || "");
+  const [dhMeterNr, setDhMeterNr] = useState(
+    initial ? initial.dhMeterNr || "" : (matare ? matare.ucNr : latestPrev?.dhMeterNr) || ""
+  );
+  // Förra ställningen räknas från den valda månaden, eller från den senaste
+  // rapporten så länge ingen månad är vald.
+  const thisReport = { orgId: org?.id, month: monthComplete ? month : "9999-12", dhMeterNr };
+  const meterHint = (kind, unit, m, i) => {
+    const prev = previousMeter(allReports, thisReport, kind, m, i);
+    return <PreviousReading value={m.value} previous={prev?.value} unit={unit} newMeter={prev && differentNr(m.nr, prev.nr)} />;
+  };
+  const ucHint = (field, value, unit) => {
+    const prev = (allReports || [])
+      .filter((r) => r.orgId === org?.id && r.month < thisReport.month && r[field] != null)
+      .sort((a, b) => (a.month < b.month ? 1 : -1))[0];
+    return <PreviousReading value={value} previous={prev?.[field]} unit={unit} newMeter={prev && differentNr(dhMeterNr, prev.dhMeterNr)} />;
+  };
   const [dhMeterMwh, setDhMeterMwh] = useState(initial?.dhMeterMwh ?? "");
   const [dhMeterM3, setDhMeterM3] = useState(initial?.dhMeterM3 ?? "");
   const [dhFramledn, setDhFramledn] = useState(initial?.dhFramledn ?? "");
@@ -7753,6 +8039,18 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
   const [atgard, setAtgard] = useState(initial?.atgard || "");
   const [note, setNote] = useState(initial?.note || "");
 
+  // Ändras mätarna under Inställningar medan en ny rapport är öppen följer de med
+  // hit, så länge inga ställningar har skrivits in.
+  const matareAtOpen = useRef(matare);
+  useEffect(() => {
+    if (initial || !matare || matareAtOpen.current === matare) return;
+    matareAtOpen.current = matare;
+    const reseed = (kind) => (list) => (list.every((m) => m.value === "") ? seedMeters(kind) : list);
+    setWaterMeters(reseed("waterMeters"));
+    setElMeters(reseed("elMeters"));
+    if (dhMeterMwh === "") setDhMeterNr(matare.ucNr);
+  }, [matare]);
+
   // Tidigare använda mätarnummer för just den här föreningen, per mätartyp —
   // visas som förslag så man slipper skriva om samma nummer varje månad,
   // men kan fortfarande skriva ett nytt (t.ex. vid mätarbyte).
@@ -7765,11 +8063,15 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
   const waterOptions = priorMeterNrs("waterMeters");
   const elOptions = priorMeterNrs("elMeters");
 
+  const visarTapp = visar("tapp", initial?.tappvattenTemp);
+  const visarExp = visar("exp", initial?.expansionTryck);
+
   const cleanMeters = (list) =>
     list
       .map((m) => ({
         id: m.id,
         nr: (m.nr || "").toString().trim(),
+        namn: m.namn || "",
         value: m.value === "" || m.value == null ? null : Number(m.value),
       }))
       .filter((m) => m.nr !== "" || m.value != null);
@@ -7850,6 +8152,7 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
         </div>
       </FormSection>
 
+      {visar("vatten", initial?.waterMeters?.length || "") && (
       <FormSection
         color="#2B6E94"
         title="Vattenförbrukning"
@@ -7857,22 +8160,27 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
       >
         {waterMeters.map((m, i) => (
           <div key={m.id} style={S.formRow} className="fk-form-row">
-            <label style={S.label}>
-              Mätarnummer{waterMeters.length > 1 ? ` ${i + 1}` : ""} (valfritt)
-              <input
-                className="fk-input"
-                style={S.input}
-                value={m.nr}
-                onChange={(e) => updateMeter(setWaterMeters)(m.id, "nr", e.target.value)}
-                list="water-meter-options"
-                placeholder={waterOptions.length ? "Välj tidigare, eller skriv nytt" : ""}
-              />
-            </label>
+            {m.kand ? (
+              <MeterName meter={m.kand} />
+            ) : (
+              <label style={S.label}>
+                Mätarnummer{waterMeters.length > 1 ? ` ${i + 1}` : ""} (valfritt)
+                <input
+                  className="fk-input"
+                  style={S.input}
+                  value={m.nr}
+                  onChange={(e) => updateMeter(setWaterMeters)(m.id, "nr", e.target.value)}
+                  list="water-meter-options"
+                  placeholder={waterOptions.length ? "Välj tidigare, eller skriv nytt" : ""}
+                />
+              </label>
+            )}
             <label style={S.label}>
               Mätarställning (m³)
               <input className="fk-input" style={S.input} type="number" step="0.01" min="0" value={m.value} onChange={(e) => updateMeter(setWaterMeters)(m.id, "value", e.target.value)} />
+              {meterHint("waterMeters", "m³", m, i)}
             </label>
-            <button type="button" onClick={() => removeMeter(setWaterMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>
+            {!m.kand && <button type="button" onClick={() => removeMeter(setWaterMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>}
           </div>
         ))}
         <datalist id="water-meter-options">
@@ -7885,7 +8193,9 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
           )}
         </div>
       </FormSection>
+      )}
 
+      {visar("el", initial?.elMeters?.length || "") && (
       <FormSection
         color="#96600A"
         title="Elförbrukning"
@@ -7893,22 +8203,27 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
       >
         {elMeters.map((m, i) => (
           <div key={m.id} style={S.formRow} className="fk-form-row">
-            <label style={S.label}>
-              Mätarnummer{elMeters.length > 1 ? ` ${i + 1}` : ""} (valfritt)
-              <input
-                className="fk-input"
-                style={S.input}
-                value={m.nr}
-                onChange={(e) => updateMeter(setElMeters)(m.id, "nr", e.target.value)}
-                list="el-meter-options"
-                placeholder={elOptions.length ? "Välj tidigare, eller skriv nytt" : ""}
-              />
-            </label>
+            {m.kand ? (
+              <MeterName meter={m.kand} />
+            ) : (
+              <label style={S.label}>
+                Mätarnummer{elMeters.length > 1 ? ` ${i + 1}` : ""} (valfritt)
+                <input
+                  className="fk-input"
+                  style={S.input}
+                  value={m.nr}
+                  onChange={(e) => updateMeter(setElMeters)(m.id, "nr", e.target.value)}
+                  list="el-meter-options"
+                  placeholder={elOptions.length ? "Välj tidigare, eller skriv nytt" : ""}
+                />
+              </label>
+            )}
             <label style={S.label}>
               Mätarställning (kWh)
               <input className="fk-input" style={S.input} type="number" step="0.01" min="0" value={m.value} onChange={(e) => updateMeter(setElMeters)(m.id, "value", e.target.value)} />
+              {meterHint("elMeters", "kWh", m, i)}
             </label>
-            <button type="button" onClick={() => removeMeter(setElMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>
+            {!m.kand && <button type="button" onClick={() => removeMeter(setElMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>}
           </div>
         ))}
         <datalist id="el-meter-options">
@@ -7921,7 +8236,9 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
           )}
         </div>
       </FormSection>
+      )}
 
+      {visar("uc", initial?.dhMeterMwh, initial?.dhFramledn, initial?.dhReturledn) && (
       <FormSection
         color="#2F6B47"
         title="Undercentral — avläst på plats"
@@ -7932,6 +8249,7 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
             <label style={S.label}>
               Mätarnr
               <input className="fk-input" style={S.input} value={dhMeterNr} onChange={(e) => setDhMeterNr(e.target.value)} placeholder="t.ex. 1695" />
+              {matare?.ucPlats && <span style={{ fontSize: 12 }}>{matare.ucPlats}</span>}
             </label>
             <label style={S.label}>
               Kl. (avläsningstid)
@@ -7940,10 +8258,12 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
             <label style={S.label}>
               Mätarställning (MWh)
               <input className="fk-input" style={S.input} type="number" step="0.001" value={dhMeterMwh} onChange={(e) => setDhMeterMwh(e.target.value)} />
+              {ucHint("dhMeterMwh", dhMeterMwh, "MWh")}
             </label>
             <label style={S.label}>
               Flöde, mätarställning (m³)
               <input className="fk-input" style={S.input} type="number" step="0.01" value={dhMeterM3} onChange={(e) => setDhMeterM3(e.target.value)} />
+              {ucHint("dhMeterM3", dhMeterM3, "m³")}
             </label>
           </div>
         </FormSubBox>
@@ -7965,6 +8285,7 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
           </div>
         </FormSubBox>
 
+        {visar("rad", initial?.radFramledn, initial?.radReturledn) && (
         <FormSubBox title="Radiatorkrets">
           <div style={S.formRow} className="fk-form-row">
             <label style={S.label}>
@@ -7977,19 +8298,26 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
             </label>
           </div>
         </FormSubBox>
+        )}
 
-        <FormSubBox title="Tappvattenkrets & expansionskärl">
+        {(visarTapp || visarExp) && (
+        <FormSubBox title={[visarTapp && "Tappvattenkrets", visarExp && "Expansionskärl"].filter(Boolean).join(" & ").replace("& E", "& e")}>
           <div style={S.formRow} className="fk-form-row">
+            {visarTapp && (
             <label style={S.label}>
               Tappvattenkrets — Temp C°
               <input className="fk-input" style={S.input} type="number" step="0.1" value={tappvattenTemp} onChange={(e) => setTappvattenTemp(e.target.value)} />
             </label>
+            )}
+            {visarExp && (
             <label style={S.label}>
               Expansionskärl — Tryck
               <input className="fk-input" style={S.input} value={expansionTryck} onChange={(e) => setExpansionTryck(e.target.value)} placeholder="t.ex. OK" />
             </label>
+            )}
           </div>
         </FormSubBox>
+        )}
 
         <FormSubBox title="Anmärkningar / påfyllt">
           <label style={S.label}>
@@ -7998,6 +8326,7 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
           </label>
         </FormSubBox>
       </FormSection>
+      )}
 
       <FormSection color="#1C1915" title="Till styrelserapporten">
         <div style={S.formRow} className="fk-form-row">
@@ -8810,8 +9139,8 @@ const S = {
     minHeight: 48,
   },
   tabBtnActive: { color: "#E3C272", borderBottom: "3px solid #C9A046" },
-  tabBtnOwn: { color: "#E3C272" },
-  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #4A4030", paddingLeft: 22 },
+  tabBtnOwn: { color: "#E3C272", borderLeft: "1px solid #4A4030", paddingLeft: 22 },
+  tabBtnSeparate: { marginLeft: "auto", paddingRight: 18 },
 
   // Hamburgermeny — visas i stället för flikraden när appen körs som
   // installerad app (standalone/PWA).
@@ -8896,6 +9225,8 @@ const S = {
   ownHero: { background: "linear-gradient(180deg, #0D0C0A, #1B1712)", color: "#CFC5B3", padding: "24px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 30px" },
   ownHeroTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(32px, 6vw, 48px)", fontWeight: 600, lineHeight: 1.12, margin: 0, color: "#ECD08A" },
   ownHeroText: { margin: "8px 0 0", fontSize: 15, maxWidth: "52ch" },
+  ownTabs: { display: "flex", gap: 4, marginTop: 14 },
+  ownTab: { display: "inline-flex", alignItems: "center", textDecoration: "none", padding: "12px 14px" },
   ownBack: { display: "inline-flex", alignItems: "center", minHeight: 40, color: "#E3C272", fontSize: 14, fontWeight: 600, textDecoration: "none" },
   ownGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 310px), 1fr))", gap: 14 },
   ownCard: { display: "block", background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20, color: "#1C1915", textDecoration: "none", boxShadow: "inset 0 2px 0 #C9A046" },
@@ -8966,6 +9297,7 @@ const S = {
   // Delavsnitt inuti en sektion (t.ex. radiatorkrets under undercentralen) —
   // en ljus inramad box med en tydlig underrubrik.
   formSubBox: { background: "#FFFCF6", border: "1px solid #E8DFCD", borderRadius: 6, padding: 12, display: "flex", flexDirection: "column", gap: 10 },
+  matarRad: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, alignItems: "end", paddingBottom: 10, borderBottom: "1px solid #E8DFCD" },
   formSubTitle: { fontSize: 13, fontWeight: 700, color: "#86641F", letterSpacing: 0.2 },
 
   cardGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 },

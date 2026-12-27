@@ -7467,7 +7467,7 @@ function DriftGuide({ state, org, scopedProps, goTab }) {
     {
       title: "Gå igenom analysen",
       tab: "analys",
-      text: "Appen jämför med förra månaden och samma månad i fjol, och säger till när något sticker ut. Skriv en kommentar om vad du har kontrollerat och vad förändringen beror på. För rättvisa jämförelser behövs graddagar för månaden, som du fyller i under Inställningar.",
+      text: "Appen jämför med förra månaden och samma månad i fjol, och säger till när något sticker ut. Skriv en kommentar om vad du har kontrollerat. Under varje diagram kan du också förklara förändringen, och den texten följer med i rapporten. För rättvisa jämförelser behövs graddagar för månaden, som du fyller i under Inställningar.",
       status: !latest ? [TODO, "Väntar på avläsning"] : hasClimate ? [DONE, `Graddagar finns för ${month}`] : [TODO, `Graddagar saknas för ${month}`],
     },
     {
@@ -7737,7 +7737,7 @@ function driftSvar(state, allReports, org, report) {
     cooling,
     usage("water", "Hur mycket vatten går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "waterMeters") : null)),
     usage("el", "Hur mycket el går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "elMeters") : null)),
-  ].filter(Boolean);
+  ].filter(Boolean).map((item) => ({ ...item, kommentar: report.kommentarer?.[item.id] || null }));
 }
 
 // Senaste 12 månaderna mot året innan. Peka eller tryck för att läsa av en månad.
@@ -7814,7 +7814,41 @@ function CompareChart({ item }) {
   );
 }
 
-function SvarKort({ item }) {
+// Kommentar som sparas på rapporten. Texten ligger som utkast hos föräldern tills
+// den sparas, så att den finns kvar när man byter månad eller flik.
+function KommentarFalt({ label, placeholder, saved, draft, onDraft, onSave, compact }) {
+  const text = draft ?? saved?.text ?? "";
+  const changed = text.trim() !== (saved?.text ?? "");
+  return (
+    <div style={{ borderTop: "1px solid #E8DFCD", marginTop: 14, paddingTop: compact ? 10 : 14 }}>
+      <label style={S.label}>
+        {label}
+        <textarea
+          className="fk-input"
+          style={{ ...S.input, minHeight: compact ? 58 : 96, resize: "vertical", fieldSizing: "content" }}
+          maxLength={compact ? 500 : 1500}
+          value={text}
+          onChange={(e) => onDraft(e.target.value)}
+          placeholder={placeholder}
+        />
+      </label>
+      {(!compact || changed || saved) && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: compact ? 8 : 10 }}>
+          {(!compact || changed) && (
+            <button type="button" className="fk-btn" style={{ ...S.addBtn, opacity: changed ? 1 : 0.5 }} disabled={!changed} onClick={() => onSave(text.trim())}>
+              Spara kommentar
+            </button>
+          )}
+          <span style={{ fontSize: 13, color: "#5D564B" }}>
+            {changed ? "Inte sparad ännu" : saved ? `Sparad av ${saved.av} ${fmtDate(saved.datum)}` : ""}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SvarKort({ item, comment }) {
   return (
     <section style={{ ...S.panel, marginBottom: 0, ...(item.flag ? { borderColor: "#A62F1E", boxShadow: "inset 0 2px 0 #A62F1E" } : {}) }}>
       <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#5D564B" }}>{item.title}</h3>
@@ -7824,6 +7858,7 @@ function SvarKort({ item }) {
       <div style={{ fontSize: 14, color: "#5D564B" }}>{item.detail}</div>
       {item.trend && <div style={{ fontSize: 14, color: "#5D564B", whiteSpace: "pre-line" }}>{item.trend}</div>}
       <CompareChart item={item} />
+      <KommentarFalt compact label="Kommentar" placeholder="Vad beror förändringen på? Följer med i rapporten." saved={item.kommentar} {...comment} />
     </section>
   );
 }
@@ -7879,18 +7914,24 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
   const found = monthFindings(state, allReports, org, report);
   const svar = driftSvar(state, allReports, org, report);
   const k = dhKpis(state, allReports, org, report);
-  const saved = report.analysKommentar || null;
-  const comment = drafts[report.id] ?? saved?.text ?? "";
-  const changed = comment.trim() !== (saved?.text ?? "");
-  const saveComment = () => {
-    const text = comment.trim();
-    const analysKommentar = text ? { text, av: actor || "Okänd", datum: todayISO() } : null;
-    setState((cur) => ({
-      ...cur,
-      utilityReports: cur.utilityReports.map((r) => (r.id === report.id ? { ...r, analysKommentar } : r)),
-    }));
-    setDrafts(({ [report.id]: _, ...rest }) => rest);
-    notify(text ? "Kommentaren är sparad" : "Kommentaren är borttagen");
+  // part = null är månadens kommentar, annars delen som diagrammet visar.
+  const commentProps = (part) => {
+    const key = `${report.id}:${part || ""}`;
+    return {
+      draft: drafts[key],
+      onDraft: (text) => setDrafts((d) => ({ ...d, [key]: text })),
+      onSave: (text) => {
+        const value = text ? { text, av: actor || "Okänd", datum: todayISO() } : null;
+        setState((cur) => ({
+          ...cur,
+          utilityReports: cur.utilityReports.map((r) =>
+            r.id !== report.id ? r : part ? { ...r, kommentarer: { ...r.kommentarer, [part]: value } } : { ...r, analysKommentar: value }
+          ),
+        }));
+        setDrafts(({ [key]: _, ...rest }) => rest);
+        notify(text ? "Kommentaren är sparad" : "Kommentaren är borttagen");
+      },
+    };
   };
   const val = (v, m) => (v == null ? "—" : `${fmtNum(v)} ${m.unit}`);
   const th = { padding: "8px 12px 8px 0", textAlign: "right", fontWeight: 600, color: "#5D564B", whiteSpace: "nowrap" };
@@ -7917,30 +7958,15 @@ function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
         )}
         {found.infos.map((t, i) => <p key={`i${i}`} style={{ margin: "0 0 6px", fontSize: 14, color: "#5D564B" }}>{t}</p>)}
         {found.causes.length > 0 && <p style={{ margin: "6px 0 0", fontSize: 13, color: "#5D564B" }}>Orsaken är en automatisk bedömning. Kontrollera på plats.</p>}
-        <div style={{ borderTop: "1px solid #E8DFCD", marginTop: 14, paddingTop: 14 }}>
-          <label style={S.label}>
-            Din kommentar till {monthLabel(report.month)}
-            <textarea
-              className="fk-input"
-              style={{ ...S.input, minHeight: 96, resize: "vertical" }}
-              maxLength={1500}
-              value={comment}
-              onChange={(e) => setDrafts({ ...drafts, [report.id]: e.target.value })}
-              placeholder="Vad har du kontrollerat, och vad beror förändringen på?"
-            />
-          </label>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 10 }}>
-            <button type="button" className="fk-btn" style={{ ...S.addBtn, opacity: changed ? 1 : 0.5 }} disabled={!changed} onClick={saveComment}>
-              Spara kommentar
-            </button>
-            <span style={{ fontSize: 13, color: "#5D564B" }}>
-              {changed ? "Inte sparad ännu" : saved ? `Sparad av ${saved.av} ${fmtDate(saved.datum)}` : ""}
-            </span>
-          </div>
-        </div>
+        <KommentarFalt
+          label={`Din kommentar till ${monthLabel(report.month)}`}
+          placeholder="Vad har du kontrollerat, och vad beror förändringen på?"
+          saved={report.analysKommentar}
+          {...commentProps(null)}
+        />
       </div>
 
-      {svar.length > 0 && <div style={S.svarGrid}>{svar.map((item) => <SvarKort key={item.id} item={item} />)}</div>}
+      {svar.length > 0 && <div style={S.svarGrid}>{svar.map((item) => <SvarKort key={item.id} item={item} comment={commentProps(item.id)} />)}</div>}
 
       <details style={{ marginBottom: 14 }}>
         <summary style={{ ...S.cardHeading, cursor: "pointer", padding: "10px 0" }}>Alla siffror</summary>
@@ -9274,6 +9300,24 @@ function buildDriftrapportPdf(reports, org, allReports, state, findings) {
 
   // Svaret i klartext och de senaste 12 månaderna mot året innan.
   const drawSvar = (item) => {
+    drawSvarChart(item);
+    if (!item.kommentar) return;
+    doc.setFont("Inter", "normal");
+    doc.setFontSize(9);
+    const lines = doc.splitTextToSize(item.kommentar.text, pageWidth - marginX * 2 - 12);
+    ensureSpace(lines.length * 12 + 20);
+    doc.setFont("Inter", "bold");
+    doc.setTextColor(...INK);
+    doc.text("Kommentar", marginX + 12, y);
+    doc.setFont("Inter", "normal");
+    doc.text(lines, marginX + 12, y + 13);
+    doc.setDrawColor(...GOLD);
+    doc.setLineWidth(1.4);
+    doc.line(marginX, y - 8, marginX, y + 4 + lines.length * 12);
+    doc.setLineWidth(0.5);
+    y += lines.length * 12 + 26;
+  };
+  const drawSvarChart = (item) => {
     const drawable = item.points.filter((p) => p.now != null).length > 1;
     if (y + (drawable ? 237 : 87) > pageBottom) {
       doc.addPage();

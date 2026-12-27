@@ -962,7 +962,7 @@ function PublicFelanmalanForm() {
           <div style={{ textAlign: "center", marginBottom: 18 }}>
             <img src="/n2-logo-full.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.loginLogo} />
           </div>
-          <div style={{ ...S.taskCardTitle, fontSize: 24, textAlign: "center" }}>
+          <div style={{ ...S.cardHeading, fontSize: 24, textAlign: "center" }}>
             {category === "felanmalan" ? "Tack, din felanmälan är mottagen!" : "Tack, ditt ärende är mottaget!"}
           </div>
           <div style={{ ...S.rowSub, marginTop: 10, textAlign: "center" }}>
@@ -980,7 +980,7 @@ function PublicFelanmalanForm() {
         <div style={{ textAlign: "center", marginBottom: 22 }}>
           <img src="/n2-logo-full.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.loginLogo} />
         </div>
-        <div style={{ ...S.taskCardTitle, fontSize: 24, marginBottom: 14 }}>Kontakta föreningen</div>
+        <div style={{ ...S.cardHeading, fontSize: 24, marginBottom: 14 }}>Kontakta föreningen</div>
 
         {loadError && <div style={{ color: "#A62F1E", fontSize: 13, marginBottom: 14 }}>{loadError}</div>}
 
@@ -1406,7 +1406,7 @@ function AuthenticatedApp({ session }) {
       {properties.length === 0 ? (
         <main style={S.main} className="fk-scroll">
           <div style={{ maxWidth: 560, margin: "40px auto 0" }}>
-            <div style={{ ...S.taskCardTitle, fontSize: 28, marginBottom: 6 }}>
+            <div style={{ ...S.cardHeading, fontSize: 28, marginBottom: 6 }}>
               Välkommen! Lägg till er första bostadsrättsförening
             </div>
             <div style={{ ...S.rowSub, marginBottom: 16 }}>
@@ -1559,7 +1559,7 @@ function AuthenticatedApp({ session }) {
 
       {orgModal && (
         <Modal onClose={() => setOrgModal(null)}>
-          <div style={{ ...S.taskCardTitle, fontSize: 28, marginBottom: 14 }}>
+          <div style={{ ...S.cardHeading, fontSize: 28, marginBottom: 14 }}>
             {orgModal === "add" ? "Ny förening" : "Redigera förening"}
           </div>
           <OrganizationForm
@@ -2222,7 +2222,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
         <div style={{ ...S.checklistCard, marginBottom: 18 }}>
           <div style={S.checklistHead}>
             <div>
-              <div style={{ ...S.taskCardTitle, fontSize: 28 }}>{selectedOrg.name}</div>
+              <div style={{ ...S.cardHeading, fontSize: 28 }}>{selectedOrg.name}</div>
               <div style={S.taskCardProp}>
                 {(selectedOrg.addresses || []).length > 0
                   ? selectedOrg.addresses.map((a) => a.text).join(" · ")
@@ -5123,7 +5123,7 @@ function OrderDetail({
 
       <div style={{ ...S.sectionHead, marginTop: 8 }}>
         <div>
-          <h2 style={S.h2}>
+          <h2 style={{ ...S.h2, fontFamily: "'Inter', sans-serif", fontStyle: "normal", fontSize: 23, lineHeight: 1.3 }}>
             <span style={S.orderNumberTag}>#{order.orderNumber}</span> {order.title}
             <span style={S.typeTag}>{order.type === "felanmalan" ? "Felanmälan" : "Tilläggstjänst"}</span>
             {readOnly && <span style={{ ...S.typeTag, color: "#A62F1E", background: "#FDEDEC", borderColor: "#F0B8B8" }}>Makulerad</span>}
@@ -6322,7 +6322,7 @@ function Backup({ state, setState, notify, lastSavedAt }) {
 
       {pendingImport && (
         <div style={{ ...S.formPanel, borderColor: "#86641F" }}>
-          <div style={S.taskCardTitle}>Bekräfta återställning</div>
+          <div style={S.cardHeading}>Bekräfta återställning</div>
           <div style={S.rowSub}>Fil: {pendingImport.fileName}</div>
           <ul style={S.plainList}>
             {pendingImport.summary.map(({ key, label, count }) => (
@@ -6538,7 +6538,7 @@ function GraddagarPanel({ state, setState, org, notify }) {
     <div style={{ ...S.checklistCard, marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
         <div>
-          <div style={S.taskCardTitle}>Graddagar (normalårskorrigering)</div>
+          <div style={S.cardHeading}>Graddagar (normalårskorrigering)</div>
           <div style={{ ...S.rowSub, marginTop: 2 }}>
             {useOwn
               ? `Egen serie för ${org.name} — används i stället för den gemensamma.`
@@ -6759,7 +6759,7 @@ function FlerarsMatris({ state, allReports, org }) {
 
   return (
     <div style={{ ...S.checklistCard, marginBottom: 14, overflowX: "auto" }}>
-      <div style={{ ...S.taskCardTitle, marginBottom: 8 }}>Flerårsöversikt — fjärrvärme</div>
+      <div style={{ ...S.cardHeading, marginBottom: 8 }}>Flerårsöversikt — fjärrvärme</div>
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
         <thead>
           <tr>
@@ -7336,7 +7336,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
         if (logg.length === 0) return null;
         return (
           <div style={{ marginTop: 20 }}>
-            <div style={{ ...S.taskCardTitle, marginBottom: 6 }}>Rapportlogg — skickade rapporter</div>
+            <div style={{ ...S.cardHeading, marginBottom: 6 }}>Rapportlogg — skickade rapporter</div>
             <div style={{ overflowX: "auto" }}>
               <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
                 <thead>
@@ -8385,7 +8385,7 @@ const S = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: "12px max(16px, calc((100% - 1040px) / 2))",
+    padding: "12px max(16px, 2.5vw, calc((100% - 1600px) / 2))",
     paddingTop: "calc(12px + env(safe-area-inset-top))",
     background: "#0D0C0A",
     color: "#F6F1E6",
@@ -8515,7 +8515,7 @@ const S = {
   tabRow: {
     display: "flex",
     gap: 4,
-    padding: "6px max(16px, calc((100% - 1040px) / 2)) 0",
+    padding: "6px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 0",
     overflowX: "auto",
     background: "linear-gradient(180deg, #0D0C0A, #1B1712)",
     borderBottom: "none",
@@ -8611,7 +8611,7 @@ const S = {
   },
   menuItemSeparate: { marginTop: 8, borderTop: "1px solid #4A4030", borderRadius: 0, color: "#E3C272" },
 
-  main: { padding: "26px max(16px, calc((100% - 1040px) / 2)) 80px", flex: 1, overflowY: "auto", maxWidth: "none", margin: "0 auto", width: "100%" },
+  main: { padding: "26px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 80px", flex: 1, overflowY: "auto", maxWidth: "none", margin: "0 auto", width: "100%" },
 
   statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 18 },
   statCard: {
@@ -8683,7 +8683,8 @@ const S = {
   taskCardTop: { display: "flex", justifyContent: "space-between", alignItems: "center" },
   categoryTag: { fontSize: 12, textTransform: "uppercase", letterSpacing: 0.6, color: "#5D564B", background: "#F6F1E6", padding: "3px 7px", borderRadius: 4, fontFamily: "'Inter', sans-serif" },
   miniDelete: { border: "none", background: "transparent", color: "#756B5B", fontSize: 18, lineHeight: 1, padding: 2 },
-  taskCardTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontWeight: 600, lineHeight: 1.15 },
+  taskCardTitle: { fontFamily: "'Inter', sans-serif", fontSize: 16, fontWeight: 600, lineHeight: 1.35 },
+  cardHeading: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 22, fontWeight: 600, lineHeight: 1.15 },
   taskCardProp: { fontSize: 12, color: "#5D564B" },
   taskCardMeta: { fontSize: 11.5, color: "#756B5B" },
   taskCardFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
@@ -8717,8 +8718,8 @@ const S = {
   issueFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, flexWrap: "wrap", gap: 8 },
   issueCard: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: "14px 16px" },
   issueRow: { display: "flex", alignItems: "center", gap: 10, cursor: "pointer" },
-  issueChevron: { fontSize: 12, color: "#756B5B", transition: "transform .15s ease", width: 12, flexShrink: 0 },
-  issueTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 21, fontWeight: 600, whiteSpace: "normal", overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.3 },
+  issueChevron: { fontSize: 16, lineHeight: 1, color: "#5D564B", transition: "transform .15s ease", width: 12, flexShrink: 0 },
+  issueTitle: { fontFamily: "'Inter', sans-serif", fontSize: 16, fontWeight: 600, whiteSpace: "normal", overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.4 },
   issueMeta: { fontSize: 13, color: "#5D564B", marginTop: 1 },
   issueDetails: { marginTop: 10, paddingTop: 10, borderTop: "1px solid #E8DFCD" },
   felanmalanBtn: { background: "#FFFCF6", color: "#86641F", border: "1px solid #86641F", borderRadius: 4, padding: "7px 12px", fontSize: 12.5, fontWeight: 600, minHeight: 38 },
@@ -8798,6 +8799,7 @@ const S = {
     fontFamily: "'Inter', sans-serif",
   },
   propertyTag: {
+    display: "inline-block",
     marginLeft: 10,
     fontSize: 12,
     fontWeight: 600,

@@ -28,9 +28,9 @@ const STATUSES = ["Öppen", "Pågår", "Klar"];
 // Färgkodning för statusrutorna i Ärenden: Klar = grön, Pågår = gul/guld,
 // Öppen = neutral mörk (som tidigare). Håller sig till appens palett.
 const STATUS_COLORS = {
-  "Öppen": { background: "#1C2321", color: "#EDEAE1", borderColor: "#1C2321" },
-  "Pågår": { background: "#C49A2A", color: "#FFFFFF", borderColor: "#C49A2A" },
-  "Klar": { background: "#2B6E5E", color: "#FFFFFF", borderColor: "#2B6E5E" },
+  "Öppen": { background: "#0D0C0A", color: "#F6F1E6", borderColor: "#0D0C0A" },
+  "Pågår": { background: "#96600A", color: "#FFFFFF", borderColor: "#96600A" },
+  "Klar": { background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47" },
 };
 const CONTACT_ROLES = ["Ansvarig förvaltare", "Styrelseordförande", "Styrelseledamot", "Ekonomi", "Jour", "Övrig"];
 
@@ -982,7 +982,7 @@ function PublicFelanmalanForm() {
         </div>
         <div style={{ ...S.taskCardTitle, fontSize: 16, marginBottom: 14 }}>Kontakta föreningen</div>
 
-        {loadError && <div style={{ color: "#C4171C", fontSize: 13, marginBottom: 14 }}>{loadError}</div>}
+        {loadError && <div style={{ color: "#A62F1E", fontSize: 13, marginBottom: 14 }}>{loadError}</div>}
 
         {!forceredPropertyId && propertyName !== null && (
           <div style={{ ...S.rowSub, textAlign: "center" }}>
@@ -993,7 +993,7 @@ function PublicFelanmalanForm() {
         )}
 
         {forceredPropertyId && propertyName === "" && !loadError && (
-          <div style={{ ...S.rowSub, textAlign: "center", color: "#C4171C" }}>
+          <div style={{ ...S.rowSub, textAlign: "center", color: "#A62F1E" }}>
             Kunde inte hitta föreningen för den här länken. Kontakta din förvaltare.
           </div>
         )}
@@ -1001,26 +1001,26 @@ function PublicFelanmalanForm() {
         {forceredPropertyId && propertyName && (
           <>
             <div style={{ ...S.rowSub, marginBottom: 14 }}>
-              Du kontaktar: <strong style={{ color: "#1C2321" }}>{propertyName}</strong>
+              Du kontaktar: <strong style={{ color: "#1C1915" }}>{propertyName}</strong>
             </div>
 
             <label style={S.label}>
-              <span>Kategori <span style={{ color: "#C4171C" }}>*</span></span>
+              <span>Kategori <span style={{ color: "#A62F1E" }}>*</span></span>
               <select
                 className="fk-input"
-                style={{ ...S.input, color: category === "" ? "#8a8578" : "#1C2321" }}
+                style={{ ...S.input, color: category === "" ? "#756B5B" : "#1C1915" }}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 required
               >
-                <option value="" disabled style={{ color: "#8a8578" }}>Välj kontaktorsak</option>
-                <option value="felanmalan" style={{ color: "#1C2321" }}>Felanmälan</option>
-                <option value="ovrigt" style={{ color: "#1C2321" }}>Övriga ärenden</option>
+                <option value="" disabled style={{ color: "#756B5B" }}>Välj kontaktorsak</option>
+                <option value="felanmalan" style={{ color: "#1C1915" }}>Felanmälan</option>
+                <option value="ovrigt" style={{ color: "#1C1915" }}>Övriga ärenden</option>
               </select>
             </label>
 
             <label style={{ ...S.label, marginTop: 10 }}>
-              <span>{category === "ovrigt" ? "Vad gäller ärendet?" : "Vad är felet?"} <span style={{ color: "#C4171C" }}>*</span></span>
+              <span>{category === "ovrigt" ? "Vad gäller ärendet?" : "Vad är felet?"} <span style={{ color: "#A62F1E" }}>*</span></span>
               <input
                 className="fk-input"
                 style={S.input}
@@ -1032,7 +1032,7 @@ function PublicFelanmalanForm() {
             </label>
 
             <label style={{ ...S.label, marginTop: 10 }}>
-              <span>Adress / lägenhet <span style={{ color: "#C4171C" }}>*</span></span>
+              <span>Adress / lägenhet <span style={{ color: "#A62F1E" }}>*</span></span>
               <input
                 className="fk-input"
                 style={S.input}
@@ -1044,7 +1044,7 @@ function PublicFelanmalanForm() {
             </label>
 
             <label style={{ ...S.label, marginTop: 10 }}>
-              <span>Beskrivning <span style={{ color: "#C4171C" }}>*</span></span>
+              <span>Beskrivning <span style={{ color: "#A62F1E" }}>*</span></span>
               <textarea
                 className="fk-input"
                 style={{ ...S.input, height: 90, resize: "vertical" }}
@@ -1060,7 +1060,7 @@ function PublicFelanmalanForm() {
             </label>
 
             <label style={{ ...S.label, marginTop: 10 }}>
-              <span>Ditt namn <span style={{ color: "#C4171C" }}>*</span></span>
+              <span>Ditt namn <span style={{ color: "#A62F1E" }}>*</span></span>
               <input
                 className="fk-input"
                 style={S.input}
@@ -1071,7 +1071,7 @@ function PublicFelanmalanForm() {
             </label>
 
             <label style={{ ...S.label, marginTop: 10 }}>
-              <span>Telefonnummer <span style={{ color: "#C4171C" }}>*</span></span>
+              <span>Telefonnummer <span style={{ color: "#A62F1E" }}>*</span></span>
               <input
                 className="fk-input"
                 style={S.input}
@@ -1094,7 +1094,7 @@ function PublicFelanmalanForm() {
               aria-hidden="true"
             />
 
-            {submitError && <div style={{ color: "#C4171C", fontSize: 13, marginTop: 12 }}>{submitError}</div>}
+            {submitError && <div style={{ color: "#A62F1E", fontSize: 13, marginTop: 12 }}>{submitError}</div>}
 
             <button
               type="submit"
@@ -1175,7 +1175,7 @@ function LoginScreen() {
             required
           />
         </label>
-        {error && <div style={{ color: "#C4171C", fontSize: 13, marginTop: 12 }}>{error}</div>}
+        {error && <div style={{ color: "#A62F1E", fontSize: 13, marginTop: 12 }}>{error}</div>}
         <button type="submit" style={{ ...S.loginBtn, marginTop: 18, width: "100%" }} className="fk-btn" disabled={loading}>
           {loading ? "Loggar in…" : "Logga in"}
         </button>
@@ -1245,7 +1245,7 @@ function AuthenticatedApp({ session }) {
       <div style={S.loadingScreen}>
         <style>{FONT_IMPORT}</style>
         <div style={S.stampSpin} />
-        <div style={{ fontFamily: "Inter, sans-serif", color: "#8a8578", marginTop: 14 }}>
+        <div style={{ fontFamily: "Inter, sans-serif", color: "#756B5B", marginTop: 14 }}>
           Laddar journalen…
         </div>
       </div>
@@ -1368,14 +1368,14 @@ function AuthenticatedApp({ session }) {
     <div style={S.app}>
       <style>{`${FONT_IMPORT}
         * { box-sizing: border-box; }
-        ::selection { background: #3A413C; color: #fff; }
+        ::selection { background: #0D0C0A; color: #fff; }
         button { font-family: inherit; cursor: pointer; }
         input, select, textarea { font-family: inherit; }
         .fk-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-        .fk-scroll::-webkit-scrollbar-thumb { background: #C9C4B7; border-radius: 4px; }
+        .fk-scroll::-webkit-scrollbar-thumb { background: #DDD2BD; border-radius: 4px; }
         @keyframes fk-spin { to { transform: rotate(360deg); } }
         @keyframes fk-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-        .fk-tab-btn:focus-visible, .fk-btn:focus-visible, .fk-input:focus-visible { outline: 2px solid #3A413C; outline-offset: 2px; }
+        .fk-tab-btn:focus-visible, .fk-btn:focus-visible, .fk-input:focus-visible { outline: 2px solid #86641F; outline-offset: 2px; }
         @media (max-width: 640px) {
           input, select, textarea { font-size: 16px !important; }
           /* På mobil staplas formulärfälten under varandra i stället för att
@@ -1738,7 +1738,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         </label>
       </div>
 
-      <div style={{ border: "1px solid #C9C4B7", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Adresser</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {addresses.map((a) => (
@@ -1760,7 +1760,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         <div style={S.hint}>Har föreningen flera hus lägger du till en rad per adress.</div>
       </div>
 
-      <div style={{ border: "1px solid #C9C4B7", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Rapportering till styrelsen</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Vart driftrapporten går och hur ofta den ska lämnas. Avvikelser som upptäcks
@@ -1786,7 +1786,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         </div>
       </div>
 
-      <div style={{ border: "1px solid #C9C4B7", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Timpriser och ersättning</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Priserna hämtas härifrån när du prissätter tilläggstjänster och felanmälningar
@@ -1816,7 +1816,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         </div>
       </div>
 
-      <div style={{ border: "1px solid #C9C4B7", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Styrelse och övriga kontakter</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Personerna du ringer när något behöver beslutas eller släppas in. Adressen
@@ -1847,7 +1847,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
 
       {/* Byggnadsdata: referensvärden som sällan ändras och används som nämnare
           i nyckeltalen (kWh/m², m³/m², liter per person och dygn). */}
-      <div style={{ border: "1px solid #C9C4B7", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Byggnadsdata (för nyckeltal)</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Referensvärden som sällan ändras. De används som nämnare i nyckeltalen: kWh/m² och m³/m²
@@ -1872,7 +1872,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
             Atemp — manuellt (m²)
             <input
               className="fk-input"
-              style={{ ...S.input, ...(atempMode === "beraknad" ? { background: "#EFEDE6", color: "#A8A395" } : {}) }}
+              style={{ ...S.input, ...(atempMode === "beraknad" ? { background: "#EDE5D5", color: "#A3967F" } : {}) }}
               type="number"
               step="1"
               min="0"
@@ -1886,7 +1886,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
             Atemp — beräknat (m²)
             <input
               className="fk-input"
-              style={{ ...S.input, ...(atempMode === "manual" ? { background: "#EFEDE6", color: "#A8A395" } : {}) }}
+              style={{ ...S.input, ...(atempMode === "manual" ? { background: "#EDE5D5", color: "#A3967F" } : {}) }}
               value={beraknadAtemp || ""}
               readOnly
               placeholder="räknas från BOA + LOA"
@@ -1907,7 +1907,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
 
       {/* Varmvattnet är väderoberoende och ska INTE graddagskorrigeras. Eftersom
           det finns en avläsning per förening bestäms bastalet här, en gång. */}
-      <div style={{ border: "1px solid #C9C4B7", borderRadius: 8, padding: "12px 14px" }}>
+      <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Varmvatten</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Appen korrigerar bara uppvärmningsdelen mot graddagarna: korrigerad energi =
@@ -2075,7 +2075,7 @@ function OrgDocuments({ orgId }) {
   return (
     <div style={S.runBox}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <span style={{ ...S.rowSub, fontWeight: 600, color: "#1C2321" }}>Dokument (avtal m.m.)</span>
+        <span style={{ ...S.rowSub, fontWeight: 600, color: "#1C1915" }}>Dokument (avtal m.m.)</span>
         <button
           type="button"
           style={S.secondaryBtnSmall}
@@ -2098,7 +2098,7 @@ function OrgDocuments({ orgId }) {
         />
       </div>
 
-      {error && <div style={{ ...S.rowSub, color: "#C4171C", marginTop: 8 }}>{error}</div>}
+      {error && <div style={{ ...S.rowSub, color: "#A62F1E", marginTop: 8 }}>{error}</div>}
 
       <div style={{ marginTop: 10 }}>
         {loading ? (
@@ -2121,7 +2121,7 @@ function OrgDocuments({ orgId }) {
                 </span>
                 {confirmDel === f.name ? (
                   <span style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    <button type="button" style={{ ...S.docDelBtn, color: "#C4171C", fontWeight: 700 }} onClick={() => remove(f.name)}>
+                    <button type="button" style={{ ...S.docDelBtn, color: "#A62F1E", fontWeight: 700 }} onClick={() => remove(f.name)}>
                       Ta bort
                     </button>
                     <button type="button" style={S.docDelBtn} onClick={() => setConfirmDel(null)}>
@@ -2291,7 +2291,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
               </button>
               {confirmingDelete ? (
                 <button
-                  style={{ ...S.stampBtn, background: "#C4171C" }}
+                  style={{ ...S.stampBtn, background: "#A62F1E" }}
                   className="fk-btn"
                   onClick={() => onRemoveOrg(selectedOrg.id)}
                 >
@@ -2381,7 +2381,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
                   const cell = (v, warn) => ({
                     ...S.matrixTd,
                     textAlign: "center",
-                    color: v > 0 ? (warn ? "#C4171C" : "#1C2321") : "#9BA39C",
+                    color: v > 0 ? (warn ? "#A62F1E" : "#1C1915") : "#A3967F",
                     fontWeight: v > 0 ? 700 : 400,
                   });
                   return (
@@ -2435,7 +2435,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
           <ul style={S.plainList}>
             {dueNow.slice(0, 8).map((c) => (
               <li key={c.template.id} style={S.rowItem}>
-                <span style={{ ...S.dot, background: c.missedPrev ? "#C4171C" : "#C49A2A" }} />
+                <span style={{ ...S.dot, background: c.missedPrev ? "#A62F1E" : "#96600A" }} />
                 <span style={{ flex: 1 }}>
                   <div style={S.rowTitle}>{c.template.title}</div>
                   <div style={S.rowSub}>
@@ -2453,7 +2453,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
 }
 
 function StatCard({ label, value, tone, onClick }) {
-  const toneColor = { warn: "#C4171C", accent: "#3A413C", ok: "#2B6E5E", neutral: "#1C2321" }[tone];
+  const toneColor = { warn: "#A62F1E", accent: "#86641F", ok: "#2F6B47", neutral: "#1C1915" }[tone];
   return (
     <button onClick={onClick} style={S.statCard} className="fk-btn">
       <div style={{ ...S.statValue, color: toneColor }}>{value}</div>
@@ -2516,7 +2516,7 @@ function Uppgifter({ state, setState, scopedProps, actor, notify }) {
             const overdue = t.nextDue < today;
             const dueSoon = !overdue && daysBetween(today, t.nextDue) <= 7;
             return (
-              <div key={t.id} style={{ ...S.taskCard, borderColor: overdue ? "#C4171C" : "#C9C4B7" }}>
+              <div key={t.id} style={{ ...S.taskCard, borderColor: overdue ? "#A62F1E" : "#DDD2BD" }}>
                 <div style={S.taskCardTop}>
                   <span style={S.categoryTag}>{t.category}</span>
                   <button
@@ -2551,7 +2551,7 @@ function Uppgifter({ state, setState, scopedProps, actor, notify }) {
 }
 
 function StampBadge({ dueDate, overdue, dueSoon }) {
-  const color = overdue ? "#C4171C" : dueSoon ? "#3A413C" : "#2B6E5E";
+  const color = overdue ? "#A62F1E" : dueSoon ? "#86641F" : "#2F6B47";
   return (
     <div style={{ ...S.stampBadge, borderColor: color, color }}>
       <div style={S.stampBadgeLabel}>{overdue ? "FÖRSENAD" : "NÄSTA"}</div>
@@ -2877,7 +2877,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
             // än en månad kvar.
             const flagRed = dep && dstat.last && (dstat.overdue || dstat.soon);
             return (
-              <div key={tmpl.id} style={{ ...S.checklistCard, ...(flagRed ? { borderColor: "#C4171C" } : {}) }}>
+              <div key={tmpl.id} style={{ ...S.checklistCard, ...(flagRed ? { borderColor: "#A62F1E" } : {}) }}>
                 <div style={S.checklistHead}>
                   <div>
                     <div style={S.taskCardTitle}>
@@ -2906,13 +2906,13 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                         marginTop: 8,
                         padding: "10px 12px",
                         borderRadius: 8,
-                        border: `1px solid ${locked ? "#C9C4B7" : "#C4171C"}`,
-                        background: locked ? "#F5F3EE" : "#FCEDED",
+                        border: `1px solid ${locked ? "#DDD2BD" : "#A62F1E"}`,
+                        background: locked ? "#F9F4EA" : "#FCEDED",
                       }}
                     >
                       {locked ? (
                         <>
-                          <div style={{ ...S.rowSub, marginBottom: 8, color: "#3A413C" }}>
+                          <div style={{ ...S.rowSub, marginBottom: 8, color: "#86641F" }}>
                             Den här checklistan har bekräftade perioder och kan inte tas bort —
                             de är permanenta poster. Du kan istället <strong>inaktivera</strong> den.
                             Den försvinner då från listan över aktiva checklistor men historiken finns kvar.
@@ -2932,13 +2932,13 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                         </>
                       ) : (
                         <>
-                          <div style={{ ...S.rowSub, marginBottom: 8, color: "#7A1418" }}>
+                          <div style={{ ...S.rowSub, marginBottom: 8, color: "#7D2417" }}>
                             Ta bort checklistan helt? Ingen period har bekräftats, så inget historiskt
                             underlag går förlorat.
                           </div>
                           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                             <button
-                              style={{ ...S.primaryBtnSmall, background: "#C4171C" }}
+                              style={{ ...S.primaryBtnSmall, background: "#A62F1E" }}
                               className="fk-btn"
                               onClick={() => deleteTemplate(tmpl.id)}
                             >
@@ -2980,10 +2980,10 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       marginTop: 10,
                       padding: "8px 12px",
                       borderRadius: 6,
-                      background: "#F5F3EE",
-                      border: "1px solid #E5E1D6",
+                      background: "#F9F4EA",
+                      border: "1px solid #E8DFCD",
                       fontSize: 13,
-                      color: "#3A413C",
+                      color: "#86641F",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "flex-start",
@@ -2997,7 +2997,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                   </div>
                 ) : (
                   <button
-                    style={{ ...S.linkBtn, marginTop: 8, color: "#2B6E5E" }}
+                    style={{ ...S.linkBtn, marginTop: 8, color: "#86641F" }}
                     className="fk-btn"
                     onClick={() => startEditComment(tmpl)}
                   >
@@ -3009,8 +3009,8 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                     en månad kvar eller när kontrollen är försenad. */}
                 {dep && (() => {
                   const c = dstat;
-                  const color = !c.last ? "#8a8578" : c.overdue || c.soon ? "#C4171C" : "#2B6E5E";
-                  const bg = !c.last ? "#F5F3EE" : c.overdue || c.soon ? "#FCEDED" : "#F0F5F2";
+                  const color = !c.last ? "#756B5B" : c.overdue || c.soon ? "#A62F1E" : "#2F6B47";
+                  const bg = !c.last ? "#F9F4EA" : c.overdue || c.soon ? "#FCEDED" : "#F0F5F2";
                   const label = !c.last ? "EJ GJORD" : c.overdue ? "FÖRSENAD" : "NÄSTA";
                   const big = !c.last
                     ? "—"
@@ -3042,7 +3042,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                           <div style={S.stampBadgeLabel}>{label}</div>
                           <div style={S.stampBadgeDate}>{big}</div>
                         </div>
-                        <span style={{ fontSize: 12.5, color: "#3A413C" }}>{sub}</span>
+                        <span style={{ fontSize: 12.5, color: "#86641F" }}>{sub}</span>
                       </div>
                       {!activeRun && (
                         <button
@@ -3064,10 +3064,10 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       marginTop: 8,
                       padding: "8px 12px",
                       borderRadius: 6,
-                      border: "1px solid #C49A2A",
+                      border: "1px solid #96600A",
                       background: "#FBF3DF",
                       fontSize: 13,
-                      color: "#7A5B12",
+                      color: "#86641F",
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
@@ -3077,7 +3077,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                   >
                     <span>⏰ Dags för denna {dueWord} — {periodLabel(currentKey, interval)} är inte bekräftad ännu.</span>
                     <button
-                      style={{ ...S.stampBtn, background: "#C49A2A", color: "#fff" }}
+                      style={{ ...S.stampBtn, background: "#96600A", color: "#fff" }}
                       className="fk-btn"
                       onClick={() => openPeriod(tmpl, currentKey)}
                     >
@@ -3108,7 +3108,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                     // Röd endast när det är nära (mindre än en månad kvar).
                     const isNextDue = dep && dstat.nextDue && pk === periodKey(dstat.nextDue, gi);
                     const nextDueSoon = isNextDue && dstat.soon;
-                    const doneColor = doneIncomplete ? "#E0871E" : "#2B6E5E";
+                    const doneColor = doneIncomplete ? "#B4690E" : "#2F6B47";
                     return (
                       <button
                         key={pk}
@@ -3122,12 +3122,12 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                           borderRadius: 6,
                           cursor: isFuture && !done ? "default" : "pointer",
                           border: isActive
-                            ? "2px solid #2B6E5E"
+                            ? "2px solid #2F6B47"
                             : isFuture && !done
-                            ? `1px dashed ${nextDueSoon ? "#C4171C" : "#C9C4B7"}`
-                            : `1px solid ${done ? doneColor : partial ? "#C49A2A" : "#C9C4B7"}`,
-                          background: done ? doneColor : isFuture ? "#FBFAF7" : "#fff",
-                          color: done ? "#fff" : isFuture ? "#8a8578" : "#3A413C",
+                            ? `1px dashed ${nextDueSoon ? "#A62F1E" : "#DDD2BD"}`
+                            : `1px solid ${done ? doneColor : partial ? "#96600A" : "#DDD2BD"}`,
+                          background: done ? doneColor : isFuture ? "#FFFCF6" : "#fff",
+                          color: done ? "#fff" : isFuture ? "#756B5B" : "#86641F",
                           display: "flex",
                           flexDirection: "column",
                           alignItems: "center",
@@ -3138,7 +3138,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                         <span style={{ fontSize: 12, fontWeight: 700 }}>
                           {done ? "✓" : partial ? `${run.checkedItemIds.length}/${tmpl.items.length}` : isFuture ? "·" : "–"}
                         </span>
-                        <span style={{ fontSize: 9, opacity: 0.85, minHeight: 11, color: nextDueSoon ? "#C4171C" : undefined }}>
+                        <span style={{ fontSize: 9, opacity: 0.85, minHeight: 11, color: nextDueSoon ? "#A62F1E" : undefined }}>
                           {doneIncomplete
                             ? `${run.checkedItemIds.length}/${tmpl.items.length}`
                             : nextDueSoon
@@ -3165,7 +3165,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                         {activeRun.done &&
                           tmpl.items.length > 0 &&
                           activeRun.checkedItemIds.length < tmpl.items.length && (
-                            <span style={{ color: "#E0871E", fontWeight: 700 }}> · ⚠ ej alla punkter ibockade</span>
+                            <span style={{ color: "#B4690E", fontWeight: 700 }}> · ⚠ ej alla punkter ibockade</span>
                           )}
                       </span>
                       {tmpl.items.length > 0 && (() => {
@@ -3222,7 +3222,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                     </div>
 
                     {reopenTarget === activeRun.id && (
-                      <div style={{ marginTop: 8, padding: "10px 12px", border: "1px solid #C9C4B7", borderRadius: 8 }}>
+                      <div style={{ marginTop: 8, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
                         <div style={{ ...S.rowSub, marginBottom: 6 }}>
                           Ange varför perioden öppnas igen — det sparas i loggen tillsammans med vem och när.
                         </div>
@@ -3256,7 +3256,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                         {(activeRun.logg || []).map((l, i) => (
                           <div key={i} style={{ marginBottom: 2 }}>
                             {l.handelse} {fmtDate(l.datum)} av {l.av}
-                            {l.kommentar ? <span style={{ color: "#B07A16" }}> — {l.kommentar}</span> : null}
+                            {l.kommentar ? <span style={{ color: "#96600A" }}> — {l.kommentar}</span> : null}
                           </div>
                         ))}
                       </div>
@@ -3284,7 +3284,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
       {inactiveTemplates.length > 0 && (
         <div style={{ marginTop: 22 }}>
           <button
-            style={{ ...S.linkBtn, color: "#5C594E" }}
+            style={{ ...S.linkBtn, color: "#5D564B" }}
             className="fk-btn"
             onClick={() => setShowInactive((s) => !s)}
           >
@@ -3301,10 +3301,10 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                   (r) => r.templateId === tmpl.id && r.done
                 ).length;
                 return (
-                  <div key={tmpl.id} style={{ ...S.checklistCard, opacity: 0.85, background: "#F7F5F0" }}>
+                  <div key={tmpl.id} style={{ ...S.checklistCard, opacity: 0.85, background: "#F9F4EA" }}>
                     <div style={S.checklistHead}>
                       <div>
-                        <div style={{ ...S.taskCardTitle, color: "#5C594E" }}>
+                        <div style={{ ...S.taskCardTitle, color: "#5D564B" }}>
                           {tmpl.title}
                           {showPropertyTag && <span style={S.propertyTag}>{propName(tmpl.propertyId)}</span>}
                         </div>
@@ -3381,8 +3381,8 @@ function ChecklistForm({ properties, onSubmit }) {
           gap: 10,
           padding: "10px 12px",
           borderRadius: 8,
-          border: `1px solid ${dagsberoende ? "#2B6E5E" : "#C9C4B7"}`,
-          background: dagsberoende ? "#F0F5F2" : "#F7F5F0",
+          border: `1px solid ${dagsberoende ? "#2F6B47" : "#DDD2BD"}`,
+          background: dagsberoende ? "#F0F5F2" : "#F9F4EA",
           cursor: "pointer",
         }}
       >
@@ -3393,10 +3393,10 @@ function ChecklistForm({ properties, onSubmit }) {
           style={{ ...S.checkbox, marginTop: 2 }}
         />
         <span>
-          <span style={{ fontWeight: 600, fontSize: 13.5, color: "#3A413C" }}>
+          <span style={{ fontWeight: 600, fontSize: 13.5, color: "#86641F" }}>
             Dagsberoende — räkna dagar till nästa kontroll
           </span>
-          <span style={{ display: "block", fontSize: 12, color: "#5C594E", marginTop: 2 }}>
+          <span style={{ display: "block", fontSize: 12, color: "#5D564B", marginTop: 2 }}>
             Bocka i för t.ex. årliga besiktningar där du vill se hur många dagar som är
             kvar innan nästa kontroll måste göras. Lämna tom för vanlig avprickning per
             vecka/månad/kvartal/år.
@@ -3417,7 +3417,7 @@ function ChecklistForm({ properties, onSubmit }) {
               onChange={(e) => setDagintervall(e.target.value)}
               placeholder="t.ex. 365"
             />
-            <span style={{ fontSize: 11.5, color: "#8a8578", marginTop: 4 }}>
+            <span style={{ fontSize: 11.5, color: "#756B5B", marginTop: 4 }}>
               365 = varje år · 180 = halvår · 90 = kvartal · 30 = månad
             </span>
           </label>
@@ -3485,7 +3485,7 @@ function CollapsibleSectionTitle({ label, count, open, onToggle, marginTop = 24 
     >
       <span style={{ ...S.issueChevron, transform: open ? "rotate(90deg)" : "none" }}>▸</span>
       {label}
-      <span style={{ fontWeight: 500, color: "#8a8578" }}>({count})</span>
+      <span style={{ fontWeight: 500, color: "#756B5B" }}>({count})</span>
     </button>
   );
 }
@@ -3686,7 +3686,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
           ...S.issueCard,
           ...(done
             ? { background: "#F5FBF6", borderColor: "#C3E4C6" }
-            : { borderColor: "#C9C4B7" }),
+            : { borderColor: "#DDD2BD" }),
         }}
       >
         {/* Kompakt rad — klicka för att fälla ut detaljer/logg. */}
@@ -3710,7 +3710,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
           <div style={S.issueDetails}>
             {i.reporterAddress && (
               <div style={{ ...S.rowSub, marginTop: 0 }}>
-                <strong style={{ color: "#1C2321" }}>Adress:</strong> {i.reporterAddress}
+                <strong style={{ color: "#1C1915" }}>Adress:</strong> {i.reporterAddress}
               </div>
             )}
             {i.description && <div style={{ ...S.rowSub, marginTop: 6 }}>{i.description}</div>}
@@ -3743,7 +3743,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
             )}
 
             {felanmalanTarget === i.id && (
-              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #C9C4B7", borderRadius: 8, background: "#FBFAF7" }}>
+              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8, background: "#FFFCF6" }}>
                 <div style={{ ...S.rowSub, marginBottom: 6 }}>
                   En felanmälan skapas i Debitering (Att hantera) med ärendets uppgifter, och ärendet
                   klarmarkeras. Skriv gärna en notering — annars loggas bara att felanmälan skapades.
@@ -3817,7 +3817,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
             )}
 
             {resolveTarget === i.id && (
-              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #C9C4B7", borderRadius: 8 }}>
+              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
                 <div style={{ ...S.rowSub, marginBottom: 6 }}>
                   Beskriv hur ärendet lösts — det sparas i loggen tillsammans med vem och när.
                 </div>
@@ -3846,7 +3846,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
             )}
 
             {reopenTarget === i.id && (
-              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #C9C4B7", borderRadius: 8 }}>
+              <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
                 <div style={{ ...S.rowSub, marginBottom: 6 }}>
                   Ange varför ärendet öppnas igen — det sparas i loggen tillsammans med vem och när.
                 </div>
@@ -3880,7 +3880,7 @@ function Arenden({ state, setState, scopedProps, actor, notify }) {
                 {(i.logg || []).map((l, idx) => (
                   <div key={idx} style={{ marginBottom: 2 }}>
                     {l.handelse} {fmtDate(l.datum)} av {l.av}
-                    {l.kommentar ? <span style={{ color: "#B07A16" }}> — {l.kommentar}</span> : null}
+                    {l.kommentar ? <span style={{ color: "#96600A" }}> — {l.kommentar}</span> : null}
                   </div>
                 ))}
               </div>
@@ -4402,15 +4402,15 @@ function Debitering({ state, scopedProps, billing, notify }) {
             {/* Grupp 1: översikt */}
             <div style={{ ...S.statGrid, marginBottom: 0 }}>
               <div style={S.statCard}>
-                <div style={{ ...S.statValue, color: "#3A413C" }}>{totalUnbilled}</div>
+                <div style={{ ...S.statValue, color: "#86641F" }}>{totalUnbilled}</div>
                 <div style={S.statLabel}>Ofakturerade timmar</div>
               </div>
               <div style={S.statCard}>
-                <div style={{ ...S.statValue, color: "#1C2321" }}>{totalUnbilledAmount.toLocaleString("sv-SE")} kr</div>
+                <div style={{ ...S.statValue, color: "#1C1915" }}>{totalUnbilledAmount.toLocaleString("sv-SE")} kr</div>
                 <div style={S.statLabel}>Ofakturerat belopp (ca)</div>
               </div>
               <div style={S.statCard}>
-                <div style={{ ...S.statValue, fontSize: 22, color: "#3A413C" }}>{totalUnbilledPurchase.toLocaleString("sv-SE")} kr</div>
+                <div style={{ ...S.statValue, fontSize: 22, color: "#86641F" }}>{totalUnbilledPurchase.toLocaleString("sv-SE")} kr</div>
                 <div style={S.statLabel}>Ofakturerade inköp (exkl. påslag)</div>
               </div>
               <div style={S.statCard}>
@@ -4431,15 +4431,15 @@ function Debitering({ state, scopedProps, billing, notify }) {
                 <div style={S.kpiLabel}>Totalt registrerad tid (h)</div>
               </div>
               <div style={S.kpiBlock}>
-                <div style={{ ...S.kpiValue, color: "#2B6E5E" }}>{totalInvoiced}</div>
+                <div style={{ ...S.kpiValue, color: "#2F6B47" }}>{totalInvoiced}</div>
                 <div style={S.kpiLabel}>Fakturerad tid (h)</div>
               </div>
               <div style={S.kpiBlock}>
-                <div style={{ ...S.kpiValue, color: "#C4171C" }}>{writtenOff}</div>
+                <div style={{ ...S.kpiValue, color: "#A62F1E" }}>{writtenOff}</div>
                 <div style={S.kpiLabel}>Debiterad men ej fakturerad tid (h)</div>
               </div>
               <div style={S.kpiBlock}>
-                <div style={{ ...S.kpiValue, color: "#3A413C" }}>
+                <div style={{ ...S.kpiValue, color: "#86641F" }}>
                   {debiteringsgrad === null ? "–" : `${debiteringsgrad}%`}
                 </div>
                 <div style={S.kpiLabel}>Debiteringsgrad</div>
@@ -4450,19 +4450,19 @@ function Debitering({ state, scopedProps, billing, notify }) {
 
             <div style={S.kpiRow}>
               <div style={S.kpiBlock}>
-                <div style={{ ...S.kpiValue, color: "#2B6E5E" }}>{invoicedAmountKr.toLocaleString("sv-SE")} kr</div>
+                <div style={{ ...S.kpiValue, color: "#2F6B47" }}>{invoicedAmountKr.toLocaleString("sv-SE")} kr</div>
                 <div style={S.kpiLabel}>Fakturerat belopp</div>
               </div>
               <div style={S.kpiBlock}>
-                <div style={{ ...S.kpiValue, color: "#C4171C" }}>{writtenOffAmountKr.toLocaleString("sv-SE")} kr</div>
+                <div style={{ ...S.kpiValue, color: "#A62F1E" }}>{writtenOffAmountKr.toLocaleString("sv-SE")} kr</div>
                 <div style={S.kpiLabel}>Debiterbart men ej fakturerat belopp</div>
               </div>
               <div style={S.kpiBlock}>
-                <div style={{ ...S.kpiValue, color: "#1C2321" }}>{bilTotalKr.toLocaleString("sv-SE")} kr</div>
+                <div style={{ ...S.kpiValue, color: "#1C1915" }}>{bilTotalKr.toLocaleString("sv-SE")} kr</div>
                 <div style={S.kpiLabel}>Totalt för Bil</div>
               </div>
               <div style={S.kpiBlock}>
-                <div style={{ ...S.kpiValue, color: "#2B6E5E" }}>{purchaseTotalKr.toLocaleString("sv-SE")} kr</div>
+                <div style={{ ...S.kpiValue, color: "#2F6B47" }}>{purchaseTotalKr.toLocaleString("sv-SE")} kr</div>
                 <div style={S.kpiLabel}>Fakturerade inköp (inkl. påslag)</div>
               </div>
             </div>
@@ -4530,7 +4530,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
                     {stillUnbilled ? (
                       <span style={{ ...S.statusPill, whiteSpace: "nowrap" }}>Delvis fakturerat</span>
                     ) : (
-                      <span style={{ ...S.statusPill, background: "#2B6E5E", color: "#FFFFFF", borderColor: "#2B6E5E", whiteSpace: "nowrap" }}>
+                      <span style={{ ...S.statusPill, background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47", whiteSpace: "nowrap" }}>
                         Fakturerat
                       </span>
                     )}
@@ -4734,9 +4734,9 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
 
   // Statuspiller för orderlistan — samma färglogik som Ärenden-flikens pill.
   const ORDER_STATUS_PILL = {
-    "Pågår": { background: "#C49A2A", color: "#FFFFFF", borderColor: "#C49A2A" },
-    "Klar": { background: "#2B6E5E", color: "#FFFFFF", borderColor: "#2B6E5E" },
-    "Makulerad": { background: "#C4171C", color: "#FFFFFF", borderColor: "#C4171C" },
+    "Pågår": { background: "#96600A", color: "#FFFFFF", borderColor: "#96600A" },
+    "Klar": { background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47" },
+    "Makulerad": { background: "#A62F1E", color: "#FFFFFF", borderColor: "#A62F1E" },
   };
 
   // Kompakt, utfällbart orderkort — samma stil som Ärenden-fliken.
@@ -4778,7 +4778,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
           <div style={S.issueDetails}>
             {o.reporterAddress && (
               <div style={{ ...S.rowSub, marginTop: 0 }}>
-                <strong style={{ color: "#1C2321" }}>Adress:</strong> {o.reporterAddress}
+                <strong style={{ color: "#1C1915" }}>Adress:</strong> {o.reporterAddress}
               </div>
             )}
             {o.description && <div style={{ ...S.rowSub, marginTop: 6 }}>{o.description}</div>}
@@ -4978,7 +4978,7 @@ function ArendeForm({ properties, nextOrderNumber, titleFieldLabel, titlePlaceho
       </label>
 
       {showReporter && (
-        <div style={{ ...S.formPanel, background: "#F7F5EF", padding: 14, marginTop: 4, marginBottom: 4 }}>
+        <div style={{ ...S.formPanel, background: "#F9F4EA", padding: 14, marginTop: 4, marginBottom: 4 }}>
           <label style={S.checkRow}>
             <input
               type="checkbox"
@@ -5126,14 +5126,14 @@ function OrderDetail({
           <h2 style={S.h2}>
             <span style={S.orderNumberTag}>#{order.orderNumber}</span> {order.title}
             <span style={S.typeTag}>{order.type === "felanmalan" ? "Felanmälan" : "Tilläggstjänst"}</span>
-            {readOnly && <span style={{ ...S.typeTag, color: "#C4171C", background: "#FDEDEC", borderColor: "#F0B8B8" }}>Makulerad</span>}
+            {readOnly && <span style={{ ...S.typeTag, color: "#A62F1E", background: "#FDEDEC", borderColor: "#F0B8B8" }}>Makulerad</span>}
           </h2>
           <div style={S.taskCardProp}>
             {propertyName}{order.priceCategory ? ` · ${order.priceCategory} (${rate} kr/h)` : ""} · Inkom {fmtDate(order.reportedDate)}
           </div>
           {order.reporterAddress && (
             <div style={{ ...S.rowSub, marginTop: 4 }}>
-              <strong style={{ color: "#1C2321" }}>Adress:</strong> {order.reporterAddress}
+              <strong style={{ color: "#1C1915" }}>Adress:</strong> {order.reporterAddress}
             </div>
           )}
           {order.description && <div style={{ ...S.rowSub, marginTop: 4 }}>{order.description}</div>}
@@ -5200,7 +5200,7 @@ function OrderDetail({
           {(order.logg || []).map((l, i) => (
             <div key={i} style={{ marginBottom: 2 }}>
               {l.handelse} {fmtDate(l.datum)} av {l.av}
-              {l.kommentar ? <span style={{ color: "#B07A16" }}> — {l.kommentar}</span> : null}
+              {l.kommentar ? <span style={{ color: "#96600A" }}> — {l.kommentar}</span> : null}
             </div>
           ))}
         </div>
@@ -5219,12 +5219,12 @@ function OrderDetail({
           <div style={S.statLabel}>Totalt loggat (h)</div>
         </div>
         <div style={S.statCard}>
-          <div style={{ ...S.statValue, color: "#3A413C" }}>{unbilledHours}</div>
+          <div style={{ ...S.statValue, color: "#86641F" }}>{unbilledHours}</div>
           <div style={S.statLabel}>Att fakturera (h)</div>
         </div>
         {purchases.length > 0 && (
           <div style={S.statCard}>
-            <div style={{ ...S.statValue, fontSize: 20, color: "#3A413C" }}>
+            <div style={{ ...S.statValue, fontSize: 20, color: "#86641F" }}>
               {Number(unbilledPurchaseCost).toLocaleString("sv-SE")} kr
             </div>
             <div style={S.statLabel}>Inköp att fakturera (exkl. påslag)</div>
@@ -5497,7 +5497,7 @@ function OrderDetail({
               </label>
               <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
                 <button
-                  style={{ ...S.primaryBtnSmall, background: "#C4171C" }}
+                  style={{ ...S.primaryBtnSmall, background: "#A62F1E" }}
                   className="fk-btn"
                   disabled={!cancelReason.trim()}
                   onClick={confirmCancel}
@@ -5727,7 +5727,7 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
         Justera vid behov, t.ex. för avrundning eller avdrag.
       </div>
       {includesBil && (
-        <div style={{ ...S.rowSub, color: "#2B6E5E" }}>
+        <div style={{ ...S.rowSub, color: "#2F6B47" }}>
           Bil: {bilCount} st á {bilRate} kr läggs automatiskt till i detta underlag
           ({(bilCount * bilRate).toLocaleString("sv-SE")} kr).
         </div>
@@ -5752,7 +5752,7 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
       </div>
 
       {purchaseRows.length > 0 && (
-        <div style={{ border: "1px solid #C9C4B7", borderRadius: 8, padding: "12px 14px" }}>
+        <div style={{ border: "1px solid #DDD2BD", borderRadius: 8, padding: "12px 14px" }}>
           <div style={{ ...S.label, marginBottom: 8 }}>Inköp i underlaget</div>
           <div style={{ ...S.rowSub, marginBottom: 10 }}>
             Alla inköp tas med som standard och räknas upp med föreningens materialpåslag ({markupPct} %).
@@ -5764,10 +5764,10 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
               <div
                 key={r.id}
                 style={{
-                  border: "1px solid #E6E1D6",
+                  border: "1px solid #E8DFCD",
                   borderRadius: 8,
                   padding: "10px 12px",
-                  background: r.include ? "#FBFAF7" : "#F3F1EC",
+                  background: r.include ? "#FFFCF6" : "#F3ECDD",
                   opacity: r.include ? 1 : 0.65,
                 }}
               >
@@ -5804,9 +5804,9 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
                       />
                       Räkna upp ({markupPct} %)
                     </label>
-                    <span style={{ ...S.rowSub, fontWeight: 600, color: "#1C2321" }}>
+                    <span style={{ ...S.rowSub, fontWeight: 600, color: "#1C1915" }}>
                       = {lineAmount(r).toLocaleString("sv-SE")} kr
-                      {!r.markup && <span style={{ color: "#B07A16", fontWeight: 500 }}> · utan påslag</span>}
+                      {!r.markup && <span style={{ color: "#96600A", fontWeight: 500 }}> · utan påslag</span>}
                     </span>
                   </div>
                 )}
@@ -5814,7 +5814,7 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
             ))}
           </div>
           {includedRows.length > 0 && (
-            <div style={{ ...S.rowSub, marginTop: 10, fontWeight: 600, color: "#1C2321" }}>
+            <div style={{ ...S.rowSub, marginTop: 10, fontWeight: 600, color: "#1C1915" }}>
               Inköp totalt i underlaget: {purchaseSum.toLocaleString("sv-SE")} kr
             </div>
           )}
@@ -6317,11 +6317,11 @@ function Backup({ state, setState, notify, lastSavedAt }) {
         <button style={S.secondaryBtn} className="fk-btn" onClick={() => fileInputRef.current?.click()}>
           Välj backupfil…
         </button>
-        {importError && <div style={{ ...S.rowSub, color: "#C4171C", marginTop: 10 }}>{importError}</div>}
+        {importError && <div style={{ ...S.rowSub, color: "#A62F1E", marginTop: 10 }}>{importError}</div>}
       </div>
 
       {pendingImport && (
-        <div style={{ ...S.formPanel, borderColor: "#3A413C" }}>
+        <div style={{ ...S.formPanel, borderColor: "#86641F" }}>
           <div style={S.taskCardTitle}>Bekräfta återställning</div>
           <div style={S.rowSub}>Fil: {pendingImport.fileName}</div>
           <ul style={S.plainList}>
@@ -6332,7 +6332,7 @@ function Backup({ state, setState, notify, lastSavedAt }) {
               </li>
             ))}
           </ul>
-          <div style={{ ...S.rowSub, color: "#C4171C" }}>
+          <div style={{ ...S.rowSub, color: "#A62F1E" }}>
             Detta skriver över all data som finns i appen just nu. Detta går inte att ångra.
           </div>
           <div style={{ display: "flex", gap: 10 }}>
@@ -6566,7 +6566,7 @@ function GraddagarPanel({ state, setState, org, notify }) {
           <div style={{ overflowX: "auto" }}>
             <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
               <thead>
-                <tr style={{ textAlign: "left", color: "#5C594E" }}>
+                <tr style={{ textAlign: "left", color: "#5D564B" }}>
                   <th style={{ padding: "4px 8px 4px 0" }}>Månad</th>
                   <th style={{ padding: "4px 8px" }}>Faktiska graddagar</th>
                   <th style={{ padding: "4px 8px" }}>Normalår</th>
@@ -6574,7 +6574,7 @@ function GraddagarPanel({ state, setState, org, notify }) {
               </thead>
               <tbody>
                 {months.map((ym) => (
-                  <tr key={ym} style={{ borderTop: "1px solid #C9C4B7" }}>
+                  <tr key={ym} style={{ borderTop: "1px solid #DDD2BD" }}>
                     <td style={{ padding: "4px 8px 4px 0", whiteSpace: "nowrap" }}>{monthLabel(ym)}</td>
                     {["faktisk", "normal"].map((field) => (
                       <td key={field} style={{ padding: "4px 8px" }}>
@@ -6607,7 +6607,7 @@ function GraddagarPanel({ state, setState, org, notify }) {
                 <button style={S.secondaryBtn} className="fk-btn" onClick={discardDraft}>
                   Ångra ändringar
                 </button>
-                <span style={{ fontSize: 13, color: "#C4171C" }}>
+                <span style={{ fontSize: 13, color: "#A62F1E" }}>
                   Osparade ändringar — tryck Spara för att bekräfta
                 </span>
               </>
@@ -6672,17 +6672,17 @@ function DriftAnalys({ state, allReports, org }) {
           style={{
             marginTop: 10,
             padding: "10px 14px",
-            border: `1px solid ${dev.warnings.length ? "#C4171C" : "#C9C4B7"}`,
+            border: `1px solid ${dev.warnings.length ? "#A62F1E" : "#DDD2BD"}`,
             borderRadius: 8,
             fontSize: 13,
-            color: "#1C2321",
+            color: "#1C1915",
           }}
         >
           {dev.warnings.map((w, i) => (
-            <div key={`w${i}`} style={{ color: "#C4171C", marginBottom: 4 }}>⚠ {w}</div>
+            <div key={`w${i}`} style={{ color: "#A62F1E", marginBottom: 4 }}>⚠ {w}</div>
           ))}
           {dev.infos.map((t, i) => (
-            <div key={`i${i}`} style={{ color: "#5C594E", marginBottom: 4 }}>ⓘ {t}</div>
+            <div key={`i${i}`} style={{ color: "#5D564B", marginBottom: 4 }}>ⓘ {t}</div>
           ))}
         </div>
       )}
@@ -6692,17 +6692,17 @@ function DriftAnalys({ state, allReports, org }) {
           style={{
             marginTop: 10,
             padding: "10px 14px",
-            border: "1px solid #C9C4B7",
+            border: "1px solid #DDD2BD",
             borderRadius: 8,
             fontSize: 13,
-            color: "#1C2321",
+            color: "#1C1915",
           }}
         >
           <div style={{ fontWeight: 700, marginBottom: 6 }}>Trolig orsak (automatisk bedömning)</div>
           {causes.map((c, i) => (
-            <div key={i} style={{ color: "#5C594E", marginBottom: 4 }}>• {c}</div>
+            <div key={i} style={{ color: "#5D564B", marginBottom: 4 }}>• {c}</div>
           ))}
-          <div style={{ color: "#8a8578", fontSize: 12, marginTop: 4 }}>
+          <div style={{ color: "#756B5B", fontSize: 12, marginTop: 4 }}>
             Bedömningen bygger på nyckeltalens mönster — verifiera vid nästa driftbesök. Texten följer med i PDF-rapporten.
           </div>
         </div>
@@ -6728,8 +6728,8 @@ function FlerarsMatris({ state, allReports, org }) {
   };
 
   const td = { padding: "3px 8px", textAlign: "right", whiteSpace: "nowrap", fontSize: 12 };
-  const groupBorder = { borderLeft: "1px solid #C9C4B7" };
-  const th = { ...td, color: "#5C594E", fontWeight: 600 };
+  const groupBorder = { borderLeft: "1px solid #DDD2BD" };
+  const th = { ...td, color: "#5D564B", fontWeight: 600 };
 
   // Årssummor: omräknad energi summeras; Q/W för året = totalt flöde /
   // total FAKTISK energi (fysiskt mått); kWh/m² på omräknad energi.
@@ -6784,7 +6784,7 @@ function FlerarsMatris({ state, allReports, org }) {
         </thead>
         <tbody>
           {MONTHS_SHORT.map((mn, mi) => (
-            <tr key={mn} style={{ borderTop: "1px solid #E4E0D5" }}>
+            <tr key={mn} style={{ borderTop: "1px solid #E8DFCD" }}>
               <td style={{ ...td, textAlign: "left", fontWeight: 600 }}>{mn}</td>
               {years.map((yy) => {
                 const k = get(yy, mi);
@@ -6801,7 +6801,7 @@ function FlerarsMatris({ state, allReports, org }) {
               })}
             </tr>
           ))}
-          <tr style={{ borderTop: "2px solid #C9C4B7", fontWeight: 700 }}>
+          <tr style={{ borderTop: "2px solid #DDD2BD", fontWeight: 700 }}>
             <td style={{ ...td, textAlign: "left" }}>Summa</td>
             {years.map((yy, i) => {
               const t = totals[i];
@@ -7194,7 +7194,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                     <div style={S.issueMeta}>{summaryLine}</div>
                   </div>
                   {r.klar ? (
-                    <span style={{ ...S.statusPill, background: "#2B6E5E", color: "#FFFFFF", borderColor: "#2B6E5E", whiteSpace: "nowrap" }}>
+                    <span style={{ ...S.statusPill, background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47", whiteSpace: "nowrap" }}>
                       Klarmarkerad
                     </span>
                   ) : (
@@ -7205,7 +7205,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                 {isOpen && (
                   <div style={S.issueDetails}>
                     {r.klar && (
-                      <div style={{ ...S.rowSub, marginTop: 0, color: "#2B6E5E", fontWeight: 600 }}>
+                      <div style={{ ...S.rowSub, marginTop: 0, color: "#2F6B47", fontWeight: 600 }}>
                         ✓ Klarmarkerad{r.klarAt ? ` ${fmtDate(r.klarAt)}` : ""}{r.klarAv ? ` av ${r.klarAv}` : ""}
                       </div>
                     )}
@@ -7249,14 +7249,14 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                         {(r.laslogg || []).map((l, i) => (
                           <div key={i} style={{ marginBottom: 2 }}>
                             {l.handelse} {fmtDate(l.datum)} av {l.av}
-                            {l.kommentar ? <span style={{ color: "#B07A16" }}> — {l.kommentar}</span> : null}
+                            {l.kommentar ? <span style={{ color: "#96600A" }}> — {l.kommentar}</span> : null}
                           </div>
                         ))}
                       </div>
                     )}
 
                     {unlockingId === r.id && (
-                      <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #C9C4B7", borderRadius: 8 }}>
+                      <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 8 }}>
                         <div style={{ ...S.rowSub, marginBottom: 6 }}>
                           Ange varför rapporten låses upp — det sparas i loggen tillsammans med vem och när.
                         </div>
@@ -7270,7 +7270,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                         />
                         <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
                           <button
-                            style={{ ...S.stampBtn, background: "#2B6E5E", opacity: unlockReason.trim() ? 1 : 0.5 }}
+                            style={{ ...S.stampBtn, background: "#2F6B47", opacity: unlockReason.trim() ? 1 : 0.5 }}
                             className="fk-btn"
                             disabled={!unlockReason.trim()}
                             onClick={() => unlockKlar(r, unlockReason)}
@@ -7292,7 +7292,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                       ) : (
                         <>
                           <button
-                            style={{ ...S.stampBtn, background: "#2B6E5E" }}
+                            style={{ ...S.stampBtn, background: "#2F6B47" }}
                             className="fk-btn"
                             onClick={() => markKlar(r)}
                           >
@@ -7303,7 +7303,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                           </button>
                           {confirmDeleteId === r.id ? (
                             <button
-                              style={{ ...S.stampBtn, background: "#C4171C" }}
+                              style={{ ...S.stampBtn, background: "#A62F1E" }}
                               className="fk-btn"
                               onClick={() => removeReport(r)}
                             >
@@ -7311,7 +7311,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                             </button>
                           ) : (
                             <button
-                              style={{ ...S.secondaryBtnSmall, color: "#C4171C", borderColor: "#E0B4B2" }}
+                              style={{ ...S.secondaryBtnSmall, color: "#A62F1E", borderColor: "#E0B4B2" }}
                               className="fk-btn"
                               onClick={() => setConfirmDeleteId(r.id)}
                             >
@@ -7340,7 +7340,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
             <div style={{ overflowX: "auto" }}>
               <table style={{ borderCollapse: "collapse", fontSize: 13, width: "100%" }}>
                 <thead>
-                  <tr style={{ textAlign: "left", color: "#5C594E" }}>
+                  <tr style={{ textAlign: "left", color: "#5D564B" }}>
                     <th style={{ padding: "4px 10px 4px 0" }}>Datum</th>
                     {showPropertyTag && <th style={{ padding: "4px 10px" }}>Förening</th>}
                     <th style={{ padding: "4px 10px" }}>Typ</th>
@@ -7349,7 +7349,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
                 </thead>
                 <tbody>
                   {logg.map((l) => (
-                    <tr key={l.id} style={{ borderTop: "1px solid #C9C4B7" }}>
+                    <tr key={l.id} style={{ borderTop: "1px solid #DDD2BD" }}>
                       <td style={{ padding: "4px 10px 4px 0", whiteSpace: "nowrap" }}>{fmtDate(l.datum)}</td>
                       {showPropertyTag && <td style={{ padding: "4px 10px" }}>{propName(l.propertyId)}</td>}
                       <td style={{ padding: "4px 10px" }}>{l.typ}</td>
@@ -7546,17 +7546,17 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
               required
             />
             {month && !monthComplete && (
-              <span style={{ color: "#C4171C", fontSize: 12, marginTop: 4 }}>
+              <span style={{ color: "#A62F1E", fontSize: 12, marginTop: 4 }}>
                 Ange år och månad som ÅÅÅÅ-MM (månad 01–12), t.ex. 2026-08.
               </span>
             )}
             {monthComplete && month > thisMonthISO() && (
-              <span style={{ color: "#C4171C", fontSize: 12, marginTop: 4 }}>
+              <span style={{ color: "#A62F1E", fontSize: 12, marginTop: 4 }}>
                 Månaden ligger i framtiden — det går bara att rapportera till och med innevarande månad.
               </span>
             )}
             {!initial && !month && (
-              <span style={{ fontSize: 12, color: "#5C594E", marginTop: 4, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12, color: "#5D564B", marginTop: 4, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 {suggestion ? (
                   <>
                     Nästa månad som saknas: <strong>{monthLabel(suggestion)}</strong>
@@ -7595,14 +7595,14 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
               Mätarställning (m³)
               <input className="fk-input" style={S.input} type="number" step="0.01" min="0" value={m.value} onChange={(e) => updateMeter(setWaterMeters)(m.id, "value", e.target.value)} />
             </label>
-            <button type="button" onClick={() => removeMeter(setWaterMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#C4171C", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>
+            <button type="button" onClick={() => removeMeter(setWaterMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>
           </div>
         ))}
         <datalist id="water-meter-options">
           {waterOptions.map((v) => <option key={v} value={v} />)}
         </datalist>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <button type="button" onClick={addMeter(setWaterMeters)} className="fk-btn" style={{ ...S.secondaryBtnSmall, color: "#2B6E5E", borderColor: "#2B6E5E" }}>+ Lägg till vattenmätare</button>
+          <button type="button" onClick={addMeter(setWaterMeters)} className="fk-btn" style={{ ...S.secondaryBtnSmall, color: "#86641F", borderColor: "#86641F" }}>+ Lägg till vattenmätare</button>
           {waterMeters.length > 1 && metersSum(waterMeters) != null && (
             <span style={{ ...S.rowSub, margin: 0 }}>Summa ställning: <strong>{metersSum(waterMeters)} m³</strong></span>
           )}
@@ -7610,7 +7610,7 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
       </FormSection>
 
       <FormSection
-        color="#C49A2A"
+        color="#96600A"
         title="Elförbrukning"
         subtitle="En rad per elmätare. Vid mätarbyte: lägg till en rad för den nya mätaren och låt den gamla stå kvar med sin slutställning."
       >
@@ -7631,14 +7631,14 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
               Mätarställning (kWh)
               <input className="fk-input" style={S.input} type="number" step="0.01" min="0" value={m.value} onChange={(e) => updateMeter(setElMeters)(m.id, "value", e.target.value)} />
             </label>
-            <button type="button" onClick={() => removeMeter(setElMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#C4171C", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>
+            <button type="button" onClick={() => removeMeter(setElMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>
           </div>
         ))}
         <datalist id="el-meter-options">
           {elOptions.map((v) => <option key={v} value={v} />)}
         </datalist>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <button type="button" onClick={addMeter(setElMeters)} className="fk-btn" style={{ ...S.secondaryBtnSmall, color: "#2B6E5E", borderColor: "#2B6E5E" }}>+ Lägg till elmätare</button>
+          <button type="button" onClick={addMeter(setElMeters)} className="fk-btn" style={{ ...S.secondaryBtnSmall, color: "#86641F", borderColor: "#86641F" }}>+ Lägg till elmätare</button>
           {elMeters.length > 1 && metersSum(elMeters) != null && (
             <span style={{ ...S.rowSub, margin: 0 }}>Summa ställning: <strong>{metersSum(elMeters)} kWh</strong></span>
           )}
@@ -7646,7 +7646,7 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
       </FormSection>
 
       <FormSection
-        color="#2B6E5E"
+        color="#2F6B47"
         title="Undercentral — avläst på plats"
         subtitle="Samma uppgifter som den handskrivna driftrapporten från fjärrvärmecentralen. Förbrukningen (MWh/m³) räknas ut automatiskt mot förra månadens mätarställning."
       >
@@ -7722,7 +7722,7 @@ function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
         </FormSubBox>
       </FormSection>
 
-      <FormSection color="#1C2321" title="Till styrelserapporten">
+      <FormSection color="#1C1915" title="Till styrelserapporten">
         <div style={S.formRow} className="fk-form-row">
           <label style={S.label}>
             Utfört under månaden (valfritt)
@@ -8357,15 +8357,15 @@ function buildDriftrapportExcel(reports, org, allReports, state) {
 const S = {
   app: {
     fontFamily: "'Inter', sans-serif",
-    background: "#EDEAE1",
+    background: "#F6F1E6",
     minHeight: "100vh",
-    color: "#1C2321",
+    color: "#1C1915",
     display: "flex",
     flexDirection: "column",
   },
   loadingScreen: {
     minHeight: "100vh",
-    background: "#EDEAE1",
+    background: "#F6F1E6",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -8375,8 +8375,8 @@ const S = {
     width: 34,
     height: 34,
     borderRadius: "50%",
-    border: "3px solid #C9C4B7",
-    borderTopColor: "#3A413C",
+    border: "3px solid #DDD2BD",
+    borderTopColor: "#86641F",
     animation: "fk-spin .8s linear infinite",
   },
   header: {
@@ -8385,8 +8385,8 @@ const S = {
     alignItems: "center",
     padding: "12px 18px",
     paddingTop: "calc(12px + env(safe-area-inset-top))",
-    background: "#1C2321",
-    color: "#EDEAE1",
+    background: "#0D0C0A",
+    color: "#F6F1E6",
     flexWrap: "wrap",
     gap: 10,
   },
@@ -8395,9 +8395,9 @@ const S = {
     width: 38,
     height: 38,
     borderRadius: 6,
-    border: "2px solid #3A413C",
+    border: "2px solid #86641F",
     background: "#FFFFFF",
-    color: "#3A413C",
+    color: "#86641F",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -8412,20 +8412,20 @@ const S = {
   stampImg: { width: "100%", height: "100%", objectFit: "contain" },
   headerLogo: { height: 62, width: "auto", flexShrink: 0 },
   title: { fontFamily: "'Oswald', sans-serif", fontSize: 20, fontWeight: 600, letterSpacing: 0.3 },
-  subtitle: { fontSize: 11, color: "#9BA39C", textTransform: "uppercase", letterSpacing: 1 },
+  subtitle: { fontSize: 11, color: "#CFC5B3", textTransform: "uppercase", letterSpacing: 1 },
   headerRight: { display: "flex", gap: 8, flexWrap: "wrap" },
   selectHeader: {
-    background: "#2A312D",
-    color: "#EDEAE1",
-    border: "1px solid #40473F",
+    background: "#1B1712",
+    color: "#F6F1E6",
+    border: "1px solid #4A4030",
     borderRadius: 6,
     padding: "8px 10px",
     fontSize: 13,
   },
   userBadge: {
-    background: "#2A312D",
-    color: "#9BA39C",
-    border: "1px solid #40473F",
+    background: "#1B1712",
+    color: "#CFC5B3",
+    border: "1px solid #4A4030",
     borderRadius: 6,
     padding: "8px 10px",
     fontSize: 12.5,
@@ -8436,8 +8436,8 @@ const S = {
   },
   logoutBtn: {
     background: "transparent",
-    color: "#9BA39C",
-    border: "1px solid #40473F",
+    color: "#CFC5B3",
+    border: "1px solid #4A4030",
     borderRadius: 6,
     padding: "8px 12px",
     fontSize: 12.5,
@@ -8446,7 +8446,7 @@ const S = {
   },
   loginScreen: {
     minHeight: "100vh",
-    background: "#EDEAE1",
+    background: "#F6F1E6",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -8454,7 +8454,7 @@ const S = {
   },
   loginPanel: {
     background: "#FFFFFF",
-    border: "1px solid #C9C4B7",
+    border: "1px solid #DDD2BD",
     borderRadius: 10,
     padding: 28,
     width: "100%",
@@ -8463,19 +8463,19 @@ const S = {
   loginLogo: { maxWidth: "100%", width: 280, height: "auto" },
   addPropertyBtn: {
     background: "transparent",
-    color: "#2B6E5E",
-    border: "1px solid #2B6E5E",
+    color: "#C9A046",
+    border: "1px solid #C9A046",
     borderRadius: 6,
     padding: "8px 12px",
     fontSize: 13,
     fontWeight: 600,
     whiteSpace: "nowrap",
   },
-  addBtn: { background: "#2B6E5E", color: "#fff", border: "none", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
+  addBtn: { background: "#86641F", color: "#fff", border: "none", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
   modalBackdrop: {
     position: "fixed",
     inset: 0,
-    background: "rgba(28, 35, 33, 0.55)",
+    background: "rgba(13, 12, 10, 0.55)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -8483,7 +8483,7 @@ const S = {
     zIndex: 50,
   },
   modalPanel: {
-    background: "#EDEAE1",
+    background: "#F6F1E6",
     borderRadius: 10,
     padding: 22,
     width: "100%",
@@ -8501,15 +8501,15 @@ const S = {
     background: "transparent",
     fontSize: 22,
     lineHeight: 1,
-    color: "#5C594E",
+    color: "#5D564B",
   },
   tabRow: {
     display: "flex",
     gap: 4,
     padding: "10px 18px 0",
     overflowX: "auto",
-    background: "#EDEAE1",
-    borderBottom: "1px solid #C9C4B7",
+    background: "#F6F1E6",
+    borderBottom: "1px solid #DDD2BD",
   },
   tabBtn: {
     border: "none",
@@ -8518,19 +8518,19 @@ const S = {
     fontFamily: "'Oswald', sans-serif",
     fontSize: 14,
     letterSpacing: 0.3,
-    color: "#5C594E",
+    color: "#5D564B",
     borderBottom: "3px solid transparent",
     whiteSpace: "nowrap",
   },
-  tabBtnActive: { color: "#1C2321", borderBottom: "3px solid #3A413C" },
-  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #C9C4B7", paddingLeft: 22, color: "#1C2321" },
+  tabBtnActive: { color: "#1C1915", borderBottom: "3px solid #86641F" },
+  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #DDD2BD", paddingLeft: 22, color: "#1C1915" },
 
   // Hamburgermeny — visas i stället för flikraden när appen körs som
   // installerad app (standalone/PWA).
   menuBarWrap: {
     position: "relative",
-    background: "#EDEAE1",
-    borderBottom: "1px solid #C9C4B7",
+    background: "#F6F1E6",
+    borderBottom: "1px solid #DDD2BD",
   },
   menuBar: {
     display: "flex",
@@ -8544,14 +8544,14 @@ const S = {
     background: "transparent",
     border: "none",
     padding: "8px 6px",
-    color: "#1C2321",
+    color: "#1C1915",
   },
   hamburgerIcon: {
     fontSize: 22,
     lineHeight: 1,
     width: 24,
     textAlign: "center",
-    color: "#3A413C",
+    color: "#86641F",
   },
   menuBarLabel: {
     fontFamily: "'Oswald', sans-serif",
@@ -8571,9 +8571,9 @@ const S = {
     left: 0,
     right: 0,
     zIndex: 40,
-    background: "#EDEAE1",
-    borderBottom: "1px solid #C9C4B7",
-    boxShadow: "0 12px 24px rgba(28, 35, 33, 0.18)",
+    background: "#F6F1E6",
+    borderBottom: "1px solid #DDD2BD",
+    boxShadow: "0 12px 24px rgba(13, 12, 10, 0.18)",
     display: "flex",
     flexDirection: "column",
     padding: "6px 8px 10px",
@@ -8590,33 +8590,33 @@ const S = {
     fontFamily: "'Oswald', sans-serif",
     fontSize: 15,
     letterSpacing: 0.3,
-    color: "#5C594E",
+    color: "#5D564B",
     borderLeft: "3px solid transparent",
   },
   menuItemActive: {
-    color: "#1C2321",
-    background: "#DBD7CB",
-    borderLeft: "3px solid #3A413C",
+    color: "#1C1915",
+    background: "#EDE5D5",
+    borderLeft: "3px solid #86641F",
   },
-  menuItemSeparate: { marginTop: 8, borderTop: "1px solid #C9C4B7", borderRadius: 0, color: "#1C2321" },
+  menuItemSeparate: { marginTop: 8, borderTop: "1px solid #DDD2BD", borderRadius: 0, color: "#1C1915" },
 
   main: { padding: "18px", flex: 1, overflowY: "auto", maxWidth: 1040, margin: "0 auto", width: "100%" },
 
   statGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 18 },
   statCard: {
     background: "#FFFFFF",
-    border: "1px solid #C9C4B7",
+    border: "1px solid #DDD2BD",
     borderRadius: 8,
     padding: "14px 16px",
     textAlign: "left",
   },
   statValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 26, fontWeight: 600 },
-  statLabel: { fontSize: 12, color: "#5C594E", marginTop: 4 },
+  statLabel: { fontSize: 12, color: "#5D564B", marginTop: 4 },
 
   twoCol: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 },
-  panel: { background: "#FFFFFF", border: "1px solid #C9C4B7", borderRadius: 8, padding: 16, marginBottom: 14 },
+  panel: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 16, marginBottom: 14 },
   panelTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 15, fontWeight: 600, margin: "0 0 10px" },
-  filterPanel: { background: "#FBFAF7", border: "1px solid #DAD5C8", borderRadius: 8, padding: "9px 13px", marginBottom: 14 },
+  filterPanel: { background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 8, padding: "9px 13px", marginBottom: 14 },
   filterToggle: {
     display: "flex",
     alignItems: "center",
@@ -8630,93 +8630,93 @@ const S = {
     textAlign: "left",
     fontSize: 13,
     fontWeight: 500,
-    color: "#6B6659",
+    color: "#5D564B",
     letterSpacing: 0.2,
   },
-  filterToggleActive: { fontSize: 11.5, fontWeight: 500, color: "#2B6E5E" },
+  filterToggleActive: { fontSize: 11.5, fontWeight: 500, color: "#86641F" },
 
   plainList: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 },
   rowItem: { display: "flex", alignItems: "flex-start", gap: 10 },
   rowTitle: { fontSize: 13.5, fontWeight: 600 },
-  rowSub: { fontSize: 12, color: "#5C594E", marginTop: 2 },
+  rowSub: { fontSize: 12, color: "#5D564B", marginTop: 2 },
   dot: { width: 8, height: 8, borderRadius: "50%", marginTop: 5, flexShrink: 0 },
 
-  emptyNote: { fontSize: 13, color: "#8a8578", fontStyle: "italic", padding: "6px 0" },
+  emptyNote: { fontSize: 13, color: "#756B5B", fontStyle: "italic", padding: "6px 0" },
 
   sectionHead: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 },
   h2: { fontFamily: "'Oswald', sans-serif", fontSize: 20, fontWeight: 600, margin: 0 },
 
-  primaryBtn: { background: "#3A413C", color: "#fff", border: "none", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
-  loginBtn: { background: "#3A413C", color: "#EDEAE1", border: "1px solid #4E564F", borderRadius: 6, padding: "10px 14px", fontSize: 13.5, fontWeight: 600 },
-  primaryBtnSmall: { background: "#2B6E5E", color: "#fff", border: "none", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
+  primaryBtn: { background: "#0D0C0A", color: "#fff", border: "none", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
+  loginBtn: { background: "#0D0C0A", color: "#F6F1E6", border: "1px solid #4A4030", borderRadius: 6, padding: "10px 14px", fontSize: 13.5, fontWeight: 600 },
+  primaryBtnSmall: { background: "#86641F", color: "#fff", border: "none", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
 
-  formPanel: { background: "#FFFFFF", border: "1px solid #C9C4B7", borderRadius: 8, padding: 16, marginBottom: 16, display: "flex", flexDirection: "column", gap: 12 },
+  formPanel: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 16, marginBottom: 16, display: "flex", flexDirection: "column", gap: 12 },
   formRow: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 },
-  label: { display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5, color: "#5C594E", fontWeight: 500, minWidth: 0 },
-  input: { border: "1px solid #C9C4B7", borderRadius: 6, padding: "8px 10px", fontSize: 13.5, color: "#1C2321", background: "#FBFAF7", width: "100%", minWidth: 0 },
+  label: { display: "flex", flexDirection: "column", gap: 5, fontSize: 12.5, color: "#5D564B", fontWeight: 500, minWidth: 0 },
+  input: { border: "1px solid #DDD2BD", borderRadius: 6, padding: "8px 10px", fontSize: 13.5, color: "#1C1915", background: "#FFFCF6", width: "100%", minWidth: 0 },
 
   // Inramade avsnitt i driftrapportformuläret — samma vita box som panel/
   // föreningskortet, med en tydlig rubrik till vänster.
   formStack: { display: "flex", flexDirection: "column", gap: 14, marginBottom: 16 },
-  formSectionBox: { background: "#FFFFFF", border: "1px solid #C9C4B7", borderRadius: 8, padding: 16, display: "flex", flexDirection: "column", gap: 12 },
+  formSectionBox: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 16, display: "flex", flexDirection: "column", gap: 12 },
   formSectionHead: { display: "flex", alignItems: "center", gap: 9 },
-  formSectionTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 17, fontWeight: 600, margin: 0, color: "#1C2321", letterSpacing: 0.2 },
+  formSectionTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 17, fontWeight: 600, margin: 0, color: "#1C1915", letterSpacing: 0.2 },
   // Delavsnitt inuti en sektion (t.ex. radiatorkrets under undercentralen) —
   // en ljus inramad box med en tydlig underrubrik.
-  formSubBox: { background: "#FBFAF7", border: "1px solid #E5E1D6", borderRadius: 6, padding: 12, display: "flex", flexDirection: "column", gap: 10 },
-  formSubTitle: { fontSize: 13, fontWeight: 700, color: "#3A413C", letterSpacing: 0.2 },
+  formSubBox: { background: "#FFFCF6", border: "1px solid #E8DFCD", borderRadius: 6, padding: 12, display: "flex", flexDirection: "column", gap: 10 },
+  formSubTitle: { fontSize: 13, fontWeight: 700, color: "#86641F", letterSpacing: 0.2 },
 
   cardGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12 },
-  taskCard: { background: "#FFFFFF", border: "1.5px solid #C9C4B7", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 6 },
+  taskCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 6 },
   taskCardTop: { display: "flex", justifyContent: "space-between", alignItems: "center" },
-  categoryTag: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: "#5C594E", background: "#EDEAE1", padding: "3px 7px", borderRadius: 4 },
-  miniDelete: { border: "none", background: "transparent", color: "#8a8578", fontSize: 18, lineHeight: 1, padding: 2 },
+  categoryTag: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: "#5D564B", background: "#F6F1E6", padding: "3px 7px", borderRadius: 4 },
+  miniDelete: { border: "none", background: "transparent", color: "#756B5B", fontSize: 18, lineHeight: 1, padding: 2 },
   taskCardTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 15.5, fontWeight: 600 },
-  taskCardProp: { fontSize: 12, color: "#5C594E" },
-  taskCardMeta: { fontSize: 11.5, color: "#8a8578" },
+  taskCardProp: { fontSize: 12, color: "#5D564B" },
+  taskCardMeta: { fontSize: 11.5, color: "#756B5B" },
   taskCardFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
 
   stampBadge: { border: "2px solid", borderRadius: 6, padding: "4px 8px", textAlign: "center", transform: "rotate(-2deg)" },
   stampBadgeLabel: { fontSize: 9, fontFamily: "'IBM Plex Mono', monospace", letterSpacing: 0.5 },
   stampBadgeDate: { fontSize: 12.5, fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 },
 
-  stampBtn: { background: "#1C2321", color: "#EDEAE1", border: "none", borderRadius: 6, padding: "8px 12px", fontSize: 12.5, fontWeight: 600 },
+  stampBtn: { background: "#0D0C0A", color: "#F6F1E6", border: "none", borderRadius: 6, padding: "8px 12px", fontSize: 12.5, fontWeight: 600 },
 
   checklistStack: { display: "flex", flexDirection: "column", gap: 12 },
-  checklistCard: { background: "#FFFFFF", border: "1.5px solid #C9C4B7", borderRadius: 8, padding: 16 },
+  checklistCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: 16 },
   checklistCardPending: { background: "#FFFDF3", border: "1.5px solid #F0E4A8", borderRadius: 8, padding: 16 },
   checklistCardInvoiced: { background: "#F5FBF6", border: "1.5px solid #C3E4C6", borderRadius: 8, padding: 16 },
   checklistCardCancelled: { background: "#FEF6F5", border: "1.5px solid #F0C7C4", borderRadius: 8, padding: 16 },
-  cancelPanel: { marginTop: 12, paddingTop: 12, borderTop: "1px dashed #C9C4B7" },
-  dangerZone: { marginTop: 40, paddingTop: 16, borderTop: "1px solid #E5E1D6", textAlign: "center" },
-  linkDangerBtn: { background: "transparent", border: "none", color: "#C4171C", fontSize: 12.5, fontWeight: 600, padding: "0 4px" },
+  cancelPanel: { marginTop: 12, paddingTop: 12, borderTop: "1px dashed #DDD2BD" },
+  dangerZone: { marginTop: 40, paddingTop: 16, borderTop: "1px solid #E8DFCD", textAlign: "center" },
+  linkDangerBtn: { background: "transparent", border: "none", color: "#A62F1E", fontSize: 12.5, fontWeight: 600, padding: "0 4px" },
   checklistHead: { display: "flex", justifyContent: "space-between", gap: 10 },
-  runBox: { marginTop: 12, paddingTop: 12, borderTop: "1px dashed #C9C4B7", display: "flex", flexDirection: "column", gap: 8 },
-  docRow: { display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", background: "#FBFAF7", border: "1px solid #E4E0D5", borderRadius: 6 },
-  docIcon: { flexShrink: 0, fontFamily: "'Oswald', sans-serif", fontSize: 10, fontWeight: 600, letterSpacing: 0.5, color: "#5C594E", background: "#EDEAE1", border: "1px solid #D9D4C7", borderRadius: 4, padding: "3px 6px" },
-  docNameBtn: { flex: 1, minWidth: 0, textAlign: "left", background: "transparent", border: "none", padding: 0, color: "#2B6E5E", fontSize: 13.5, fontWeight: 600, textDecoration: "underline", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  docMeta: { flexShrink: 0, fontSize: 11.5, color: "#8a8578", whiteSpace: "nowrap" },
-  docDelBtn: { flexShrink: 0, background: "transparent", border: "none", color: "#8a8578", fontSize: 13, padding: "2px 6px", borderRadius: 4 },
+  runBox: { marginTop: 12, paddingTop: 12, borderTop: "1px dashed #DDD2BD", display: "flex", flexDirection: "column", gap: 8 },
+  docRow: { display: "flex", alignItems: "center", gap: 8, padding: "7px 9px", background: "#FFFCF6", border: "1px solid #E8DFCD", borderRadius: 6 },
+  docIcon: { flexShrink: 0, fontFamily: "'Oswald', sans-serif", fontSize: 10, fontWeight: 600, letterSpacing: 0.5, color: "#5D564B", background: "#F6F1E6", border: "1px solid #DDD2BD", borderRadius: 4, padding: "3px 6px" },
+  docNameBtn: { flex: 1, minWidth: 0, textAlign: "left", background: "transparent", border: "none", padding: 0, color: "#86641F", fontSize: 13.5, fontWeight: 600, textDecoration: "underline", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  docMeta: { flexShrink: 0, fontSize: 11.5, color: "#756B5B", whiteSpace: "nowrap" },
+  docDelBtn: { flexShrink: 0, background: "transparent", border: "none", color: "#756B5B", fontSize: 13, padding: "2px 6px", borderRadius: 4 },
   checkRow: { display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 },
-  checkbox: { width: 16, height: 16, accentColor: "#2B6E5E" },
+  checkbox: { width: 16, height: 16, accentColor: "#86641F" },
   runFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 },
-  historyRow: { fontSize: 11.5, color: "#8a8578", marginTop: 10 },
+  historyRow: { fontSize: 11.5, color: "#756B5B", marginTop: 10 },
 
   issueFooter: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 12, flexWrap: "wrap", gap: 8 },
-  issueCard: { background: "#FFFFFF", border: "1.5px solid #C9C4B7", borderRadius: 8, padding: "10px 12px" },
+  issueCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: "10px 12px" },
   issueRow: { display: "flex", alignItems: "center", gap: 10, cursor: "pointer" },
-  issueChevron: { fontSize: 12, color: "#8a8578", transition: "transform .15s ease", width: 12, flexShrink: 0 },
+  issueChevron: { fontSize: 12, color: "#756B5B", transition: "transform .15s ease", width: 12, flexShrink: 0 },
   issueTitle: { fontFamily: "'Oswald', sans-serif", fontSize: 15, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
-  issueMeta: { fontSize: 11.5, color: "#5C594E", marginTop: 1 },
-  issueDetails: { marginTop: 10, paddingTop: 10, borderTop: "1px solid #EAE7DE" },
-  felanmalanBtn: { background: "transparent", color: "#2B6E5E", border: "1px solid #2B6E5E", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
+  issueMeta: { fontSize: 11.5, color: "#5D564B", marginTop: 1 },
+  issueDetails: { marginTop: 10, paddingTop: 10, borderTop: "1px solid #E8DFCD" },
+  felanmalanBtn: { background: "transparent", color: "#86641F", border: "1px solid #86641F", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
   statusRow: { display: "flex", gap: 6 },
-  statusPill: { border: "1px solid #C9C4B7", background: "#FBFAF7", borderRadius: 14, padding: "5px 11px", fontSize: 11.5, color: "#5C594E" },
-  statusPillActive: { background: "#1C2321", color: "#EDEAE1", borderColor: "#1C2321" },
+  statusPill: { border: "1px solid #DDD2BD", background: "#FFFCF6", borderRadius: 14, padding: "5px 11px", fontSize: 11.5, color: "#5D564B" },
+  statusPillActive: { background: "#0D0C0A", color: "#F6F1E6", borderColor: "#0D0C0A" },
 
-  secondaryBtn: { background: "transparent", color: "#5C594E", border: "1px solid #C9C4B7", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
-  secondaryBtnSmall: { background: "transparent", color: "#5C594E", border: "1px solid #C9C4B7", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
-  linkBtn: { background: "transparent", border: "none", color: "#3A413C", fontSize: 12.5, fontWeight: 600, padding: "4px 0", textAlign: "left" },
+  secondaryBtn: { background: "transparent", color: "#5D564B", border: "1px solid #DDD2BD", borderRadius: 6, padding: "9px 14px", fontSize: 13.5, fontWeight: 600 },
+  secondaryBtnSmall: { background: "transparent", color: "#5D564B", border: "1px solid #DDD2BD", borderRadius: 6, padding: "7px 12px", fontSize: 12.5, fontWeight: 600 },
+  linkBtn: { background: "transparent", border: "none", color: "#86641F", fontSize: 12.5, fontWeight: 600, padding: "4px 0", textAlign: "left" },
   filterRow: { display: "flex", gap: 6, marginBottom: 12 },
   sortFilterBar: {
     display: "flex",
@@ -8724,7 +8724,7 @@ const S = {
     gap: 14,
     alignItems: "flex-end",
     background: "#FFFFFF",
-    border: "1px solid #C9C4B7",
+    border: "1px solid #DDD2BD",
     borderRadius: 8,
     padding: "12px 14px",
     marginBottom: 16,
@@ -8736,25 +8736,25 @@ const S = {
     alignItems: "flex-end",
   },
   sortFilterField: { display: "flex", flexDirection: "column", gap: 4, minWidth: 160 },
-  sortFilterLabel: { fontSize: 10.5, color: "#5C594E", textTransform: "uppercase", letterSpacing: 0.5 },
-  sortFilterSelect: { border: "1px solid #C9C4B7", borderRadius: 6, padding: "7px 9px", fontSize: 13, color: "#1C2321", background: "#FBFAF7" },
+  sortFilterLabel: { fontSize: 10.5, color: "#5D564B", textTransform: "uppercase", letterSpacing: 0.5 },
+  sortFilterSelect: { border: "1px solid #DDD2BD", borderRadius: 6, padding: "7px 9px", fontSize: 13, color: "#1C1915", background: "#FFFCF6" },
   summaryTable: { borderCollapse: "collapse", width: "100%", fontSize: 13 },
-  summaryTh: { textAlign: "left", padding: "6px 12px 6px 0", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: "#5C594E", borderBottom: "1.5px solid #1C2321" },
-  summaryTd: { padding: "8px 12px 8px 0", borderBottom: "1px solid #C9C4B7", fontWeight: 500 },
-  summaryCard: { border: "1px solid #E4E0D6", borderRadius: 8, padding: "12px 14px", background: "#FBFAF7" },
+  summaryTh: { textAlign: "left", padding: "6px 12px 6px 0", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: "#5D564B", borderBottom: "1.5px solid #1C1915" },
+  summaryTd: { padding: "8px 12px 8px 0", borderBottom: "1px solid #DDD2BD", fontWeight: 500 },
+  summaryCard: { border: "1px solid #E8DFCD", borderRadius: 8, padding: "12px 14px", background: "#FFFCF6" },
   summaryCardName: { fontFamily: "'Oswald', sans-serif", fontSize: 16, fontWeight: 600, marginBottom: 8 },
   summaryChips: { display: "flex", flexWrap: "wrap", gap: 8 },
   summaryRow: { display: "flex", flexDirection: "column", gap: 2, padding: "9px 0" },
   summaryRowName: { fontSize: 15, fontWeight: 600 },
-  summaryRowMeta: { fontSize: 12.5, color: "#5C594E", lineHeight: 1.5 },
+  summaryRowMeta: { fontSize: 12.5, color: "#5D564B", lineHeight: 1.5 },
   matrix: { width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: 12 },
   matrixTh: {
     padding: "4px 3px",
     fontSize: 10,
     textTransform: "uppercase",
     letterSpacing: 0.2,
-    color: "#5C594E",
-    borderBottom: "1.5px solid #1C2321",
+    color: "#5D564B",
+    borderBottom: "1.5px solid #1C1915",
     verticalAlign: "bottom",
     textAlign: "center",
     lineHeight: 1.2,
@@ -8762,14 +8762,14 @@ const S = {
   },
   matrixTd: {
     padding: "10px 3px",
-    borderBottom: "1px solid #E4E0D6",
+    borderBottom: "1px solid #E8DFCD",
     fontSize: 13,
     verticalAlign: "middle",
     wordBreak: "break-word",
   },
-  summaryChip: { display: "flex", alignItems: "baseline", gap: 6, background: "#FFFFFF", border: "1px solid #E4E0D6", borderRadius: 6, padding: "6px 10px" },
+  summaryChip: { display: "flex", alignItems: "baseline", gap: 6, background: "#FFFFFF", border: "1px solid #E8DFCD", borderRadius: 6, padding: "6px 10px" },
   summaryChipValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 16, fontWeight: 600 },
-  summaryChipLabel: { fontSize: 12, color: "#5C594E" },
+  summaryChipLabel: { fontSize: 12, color: "#5D564B" },
 
   typeTag: {
     marginLeft: 10,
@@ -8777,9 +8777,9 @@ const S = {
     fontWeight: 600,
     textTransform: "uppercase",
     letterSpacing: 0.5,
-    color: "#5C594E",
-    background: "#EDEAE1",
-    border: "1px solid #C9C4B7",
+    color: "#5D564B",
+    background: "#F6F1E6",
+    border: "1px solid #DDD2BD",
     borderRadius: 4,
     padding: "2px 8px",
     verticalAlign: "middle",
@@ -8788,9 +8788,9 @@ const S = {
     marginLeft: 10,
     fontSize: 10.5,
     fontWeight: 600,
-    color: "#2B6E5E",
-    background: "#E9F4EA",
-    border: "1px solid #C3E4C6",
+    color: "#86641F",
+    background: "#F3ECDD",
+    border: "1px solid #DDD2BD",
     borderRadius: 4,
     padding: "2px 8px",
     verticalAlign: "middle",
@@ -8800,9 +8800,9 @@ const S = {
     fontWeight: 600,
     textTransform: "uppercase",
     letterSpacing: 0.5,
-    color: "#5C594E",
-    background: "#EDEAE1",
-    border: "1px solid #C9C4B7",
+    color: "#5D564B",
+    background: "#F6F1E6",
+    border: "1px solid #DDD2BD",
     borderRadius: 4,
     padding: "2px 8px",
     whiteSpace: "nowrap",
@@ -8811,77 +8811,77 @@ const S = {
     fontFamily: "'IBM Plex Mono', monospace",
     fontSize: "0.85em",
     fontWeight: 600,
-    color: "#3A413C",
+    color: "#86641F",
     marginRight: 2,
   },
   orderNumberPreview: {
     display: "flex",
     alignItems: "baseline",
     gap: 8,
-    background: "#EDEAE1",
-    border: "1px dashed #C9C4B7",
+    background: "#F6F1E6",
+    border: "1px dashed #DDD2BD",
     borderRadius: 6,
     padding: "10px 14px",
     marginBottom: 4,
   },
-  orderNumberPreviewLabel: { fontSize: 11.5, color: "#5C594E", textTransform: "uppercase", letterSpacing: 0.5 },
-  orderNumberPreviewValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 17, fontWeight: 700, color: "#3A413C" },
+  orderNumberPreviewLabel: { fontSize: 11.5, color: "#5D564B", textTransform: "uppercase", letterSpacing: 0.5 },
+  orderNumberPreviewValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 17, fontWeight: 700, color: "#86641F" },
   bilRow: { display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" },
   bilStepper: { display: "flex", alignItems: "center", gap: 10 },
   bilStepBtn: {
     width: 28,
     height: 28,
     borderRadius: 6,
-    border: "1px solid #C9C4B7",
-    background: "#FBFAF7",
+    border: "1px solid #DDD2BD",
+    background: "#FFFCF6",
     fontSize: 16,
     lineHeight: 1,
-    color: "#1C2321",
+    color: "#1C1915",
   },
   bilCount: { fontSize: 13.5, fontWeight: 600, minWidth: 56, textAlign: "center" },
   kpiRow: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 14 },
   kpiBlock: { textAlign: "center" },
-  kpiValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 22, fontWeight: 600, color: "#1C2321" },
-  kpiLabel: { fontSize: 11.5, color: "#5C594E", marginTop: 4 },
-  kpiDivider: { height: 1, background: "#C9C4B7", margin: "18px 0" },
+  kpiValue: { fontFamily: "'IBM Plex Mono', monospace", fontSize: 22, fontWeight: 600, color: "#1C1915" },
+  kpiLabel: { fontSize: 11.5, color: "#5D564B", marginTop: 4 },
+  kpiDivider: { height: 1, background: "#DDD2BD", margin: "18px 0" },
 
   contactRow: { display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline", fontSize: 12.5 },
-  contactRole: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.5, color: "#5C594E", background: "#EDEAE1", padding: "2px 7px", borderRadius: 4, flexShrink: 0 },
+  contactRole: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.5, color: "#5D564B", background: "#F6F1E6", padding: "2px 7px", borderRadius: 4, flexShrink: 0 },
   contactName: { fontWeight: 600, fontSize: 13 },
   contactFormRow: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" },
 
   // Föreningsvyn: kort per förening med dess fastigheter under sig.
-  hint: { fontSize: 11.5, color: "#8a8578", marginTop: 4, fontWeight: 400, lineHeight: 1.45 },
-  orgCard: { background: "#FFFFFF", border: "1.5px solid #C9C4B7", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 },
+  hint: { fontSize: 11.5, color: "#756B5B", marginTop: 4, fontWeight: 400, lineHeight: 1.45 },
+  orgCard: { background: "#FFFFFF", border: "1.5px solid #DDD2BD", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 10 },
   orgCardHead: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" },
   orgCardName: { fontFamily: "'Oswald', sans-serif", fontSize: 15.5, fontWeight: 600 },
-  orgPropRow: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, background: "#F6F4EE", border: "1px solid #E0DCD1", borderRadius: 6, padding: "8px 10px" },
+  orgPropRow: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, background: "#F9F4EA", border: "1px solid #E8DFCD", borderRadius: 6, padding: "8px 10px" },
 
-  entryRow: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", background: "#FFFFFF", border: "1px solid #C9C4B7", borderRadius: 8, padding: "10px 14px" },
-  invoicedTag: { marginLeft: 8, fontSize: 10, textTransform: "uppercase", letterSpacing: 0.5, color: "#2B6E5E", border: "1px solid #2B6E5E", borderRadius: 4, padding: "1px 6px" },
-  adjustRow: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#5C594E", fontWeight: 500 },
-  adjustInput: { width: 72, border: "1px solid #C9C4B7", borderRadius: 6, padding: "6px 8px", fontSize: 13, background: "#FBFAF7" },
+  entryRow: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: "10px 14px" },
+  invoicedTag: { marginLeft: 8, fontSize: 10, textTransform: "uppercase", letterSpacing: 0.5, color: "#2F6B47", border: "1px solid #2F6B47", borderRadius: 4, padding: "1px 6px" },
+  adjustRow: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "#5D564B", fontWeight: 500 },
+  adjustInput: { width: 72, border: "1px solid #DDD2BD", borderRadius: 6, padding: "6px 8px", fontSize: 13, background: "#FFFCF6" },
 
-  invoiceDoc: { background: "#FFFFFF", border: "1px solid #C9C4B7", borderRadius: 8, padding: 28, maxWidth: 640, margin: "0 auto" },
-  invoiceHeader: { display: "flex", alignItems: "center", gap: 14, marginBottom: 24, paddingBottom: 16, borderBottom: "2px solid #1C2321" },
+  invoiceDoc: { background: "#FFFFFF", border: "1px solid #DDD2BD", borderRadius: 8, padding: 28, maxWidth: 640, margin: "0 auto" },
+  invoiceHeader: { display: "flex", alignItems: "center", gap: 14, marginBottom: 24, paddingBottom: 16, borderBottom: "2px solid #1C1915" },
   invoiceLogo: { height: 44, width: "auto", flexShrink: 0 },
   invoiceMetaGrid: { display: "grid", gridTemplateColumns: "1.4fr 0.8fr 1.4fr", gap: 16, marginBottom: 22 },
-  invoiceMetaLabel: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: "#8a8578" },
+  invoiceMetaLabel: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 0.6, color: "#756B5B" },
   invoiceMetaValue: { fontSize: 14, fontWeight: 600, marginTop: 2 },
   invoiceTable: { width: "100%", borderCollapse: "collapse", fontSize: 13 },
-  invoiceTh: { textAlign: "left", borderBottom: "1.5px solid #1C2321", padding: "6px 8px", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: "#5C594E" },
-  invoiceTd: { borderBottom: "1px solid #C9C4B7", padding: "10px 8px" },
+  invoiceTh: { textAlign: "left", borderBottom: "1.5px solid #1C1915", padding: "6px 8px", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.5, color: "#5D564B" },
+  invoiceTd: { borderBottom: "1px solid #DDD2BD", padding: "10px 8px" },
   invoiceTotal: { textAlign: "right", fontFamily: "'IBM Plex Mono', monospace", fontSize: 18, fontWeight: 600, marginTop: 16 },
 
-  errorBar: { position: "fixed", bottom: 0, left: 0, right: 0, background: "#C4171C", color: "#fff", textAlign: "center", padding: "10px 12px", fontSize: 13, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 },
-  retryBtn: { background: "#fff", color: "#C4171C", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 12.5, fontWeight: 700 },
+  errorBar: { position: "fixed", bottom: 0, left: 0, right: 0, background: "#A62F1E", color: "#fff", textAlign: "center", padding: "10px 12px", fontSize: 13, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 },
+  retryBtn: { background: "#fff", color: "#A62F1E", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 12.5, fontWeight: 700 },
   toast: {
     position: "fixed",
     bottom: 18,
     left: "50%",
     transform: "translateX(-50%)",
-    background: "#1C2321",
-    color: "#EDEAE1",
+    background: "#0D0C0A",
+    color: "#F6F1E6",
     padding: "10px 18px",
     borderRadius: 8,
     fontSize: 13,

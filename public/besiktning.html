@@ -29,8 +29,9 @@ header{background:var(--natt);border-bottom:1px solid rgba(201,160,70,.28)}
 .topp a{display:flex;min-height:44px;align-items:center}
 .topp img{display:block;height:38px;width:auto}
 #synk{color:#cfc5b3;font-size:13px;text-align:right}
-/* Namnet på delen man är i. Bredvid loggan på bred skärm, på egen rad i mobilen. */
+/* Namnet på delen man är i. Visas inte där rubriken i stort redan är namnet. Bredvid loggan på bred skärm, på egen rad i mobilen. */
 .delnamn{font-family:'Cormorant Garamond',Georgia,serif;font-size:25px;font-weight:600;line-height:1;color:#f6f1e6;border-left:1px solid rgba(201,160,70,.55);padding:8px 0 10px 16px;margin-right:auto;white-space:nowrap}
+body:has(#vy>.hero:not(.liten)) .delnamn{display:none}
 @media(max-width:640px){.topp{flex-wrap:wrap}.delnamn{order:3;flex-basis:100%;margin:0;padding:10px 0 0;border-left:0;border-top:1px solid rgba(201,160,70,.28);font-size:21px}}
 
 .hero{background:linear-gradient(180deg,var(--natt),var(--espresso));color:#f6efe1;padding:28px var(--kant) 36px}

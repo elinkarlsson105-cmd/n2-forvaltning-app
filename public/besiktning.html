@@ -235,6 +235,7 @@ dialog.signera[open]{position:fixed;inset:0;width:100vw;height:100dvh;max-width:
 #rumslut{border-top:1px solid var(--linje)}
 #rumslut .bladdra{border:0;padding-top:12px}
 .punkt.ihop em::first-letter{text-transform:uppercase}
+.falt.tidval{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
 </style>
 </head>
 <body>
@@ -1464,7 +1465,7 @@ const andraRum = (typ, d) => {
 const ritaUppgifter = async () => {
   vy.innerHTML = flikHtml("uppgifter") + `<div class="sida"><h2>Uppgifter om tillsynen</h2>
     <div class="falt">${foreningHtml()}${falten(bes).slice(1).map(faltHtml).join("")}</div>
-    ${last() ? "" : `<h3 class="rumrubrik">Underlag från säljaren</h3><p class="dampad">Be om tillstånd, våtrumsintyg och annan dokumentation före besöket. Skriv sedan vad du har fått i ”Tillgängligt underlag”.</p><button class="btn" id="begar">Be säljaren om underlag</button>`}
+    ${last() ? "" : `<h3 class="rumrubrik">Före besöket</h3><p class="dampad">Be säljaren om tillträde, föreslå en tid och be om tillstånd, våtrumsintyg och annan dokumentation i samma mejl. Skriv sedan vad du har fått i ”Tillgängligt underlag”.</p><button class="btn" id="begar">Boka tid och be om underlag</button>`}
     ${bes.mall === 3 ? `<div id="rumval">${rumvalHtml()}</div>` : ""}
     <fieldset class="tillval"${av()}><legend>Beställda tillval</legend><p class="dampad">Den okulära tillsynen ingår alltid. Kryssa bara i det som föreningen har beställt utöver den.</p>${Object.entries(TILLVAL).map(([k, n]) => `<label><input type="checkbox" data-tillval="${k}"${bes.tillval?.[k] ? " checked" : ""}> ${n}</label>`).join("")}</fieldset>
     <div class="rad" style="margin-top:24px"><a class="btn guld" href="#b-${bes.id}-kontroll">Till kontrollen</a><button class="btn fara" id="tabort">Ta bort tillsynen</button></div></div>`;
@@ -1703,17 +1704,23 @@ Bekräftelsen avser endast mottagandet av protokollet och innebär inte ett godk
 
 Med vänliga hälsningar,
 N2 Fastighetsservice & Förvaltning AB`;
-// skickas före tillsynen, så att handlingarna kan läsas innan besöket
+// skickas före tillsynen: tillträdet ska begäras (bostadsrättslagen 7 kap. 13 §) och handlingarna kan läsas innan besöket
+const TIDRAD = /^Föreslagen tid: .*$/m, INGENTID = "[skriv dag och klockslag]";
+const tidrad = (dag, kl) => "Föreslagen tid: " + (dag ? new Date(dag + "T12:00").toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (kl ? " kl. " + kl.replace(":", ".") : "") : INGENTID);
 const UNDERLAGSMEJL = b => `Hej,
 
-Inför försäljningen av din bostadsrätt${b.u.lgh ? `, lägenhet ${b.u.lgh}` : ""}${b.u.forening ? ` i ${b.u.forening}` : ""}, ska vi göra en överlåtelsetillsyn på uppdrag av föreningen.
+Inför försäljningen av din bostadsrätt${b.u.lgh ? `, lägenhet ${b.u.lgh}` : ""}${b.u.forening ? ` i ${b.u.forening}` : ""}, ska vi göra en överlåtelsetillsyn på uppdrag av föreningen. Vi ber därför om tillträde till lägenheten.
 
-Har du renoverat eller byggt om, eller fått handlingar från en tidigare ägare? Skicka i så fall gärna kopior före tillsynen, eller ta fram dem till besöket. Det kan till exempel vara:
+${tidrad()}
 
-- Styrelsens tillstånd för ombyggnation, till exempel flyttat kök, borttagen vägg eller ändrade ledningar
+Passar inte tiden, svara med ett förslag på en annan. Du får gärna vara med. Vi kontrollerar synliga förhållanden som kan påverka fastigheten, till exempel vatten, fukt, ventilation och ombyggnader.
+
+Har du renoverat eller byggt om, eller fått handlingar från en tidigare ägare? Skicka gärna kopior före tillsynen, eller ta fram dem till besöket. Det kan till exempel vara:
+
+- Styrelsens tillstånd för ombyggnation
 - Våtrumsintyg eller kvalitetsdokument för badrum
 - Dokumentation av el- och VVS-arbeten
-- Intyg eller beslut för eldstad, balkonginglasning eller markis
+- Beslut om eldstad, inglasning eller markis
 - Planritning, om den har ändrats
 
 Skriv gärna vad som är gjort, ungefär vilket år och vem som utförde arbetet. Saknar du handlingar räcker det att du berättar det. Då noterar vi i protokollet att de inte har uppvisats.
@@ -1721,16 +1728,18 @@ Skriv gärna vad som är gjort, ungefär vilket år och vem som utförde arbetet
 Med vänliga hälsningar,
 N2 Fastighetsservice & Förvaltning AB`;
 const mejla = (saljare, underlag) => {
-  const r = rakna(bes), amne = `${underlag ? "Underlag inför" : "Protokoll"} överlåtelsetillsyn, ${[bes.u.forening, bes.u.lgh && "lgh " + bes.u.lgh].filter(Boolean).join(", ")}`;
+  const r = rakna(bes), amne = `${underlag ? "Tillträde och underlag inför" : "Protokoll"} överlåtelsetillsyn, ${[bes.u.forening, bes.u.lgh && "lgh " + bes.u.lgh].filter(Boolean).join(", ")}`;
   const text = underlag ? UNDERLAGSMEJL(bes) : saljare ? SALJARMEJL : `Hej!\n\nHär kommer protokollet från överlåtelsetillsynen ${bes.u.datum || ""}${bes.u.adress ? ` på ${bes.u.adress}` : ""}${bes.u.lgh ? `, lägenhet ${bes.u.lgh}` : ""}.\n\nResultat: ${samlad(r)}. Anmärkningar: ${r.anm}. Akuta risker: ${r.akut}.\n\nHör av er om ni har frågor.\n\nVänliga hälsningar\n${bes.u.kontrollant || "N2 Fastighetsservice"}`;
   // telefonen kan lämna över PDF:en direkt till mejlappen; på datorn laddas den ner och bifogas för hand
   const prov = new File([""], "a.pdf", { type: "application/pdf" }), dela = !underlag && !KONFIG.prov && matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [prov] }), pdf = underlag ? null : skapaPdf();
   pdf?.catch(() => {});
-  dlg.innerHTML = `<h3>${underlag ? "Be säljaren om underlag" : saljare ? "Mejla till säljaren" : "Mejla till föreningen"}</h3><p class="dampad">${underlag ? "Ändra texten om du vill och öppna den sedan i din mejl. Inget skickas förrän du själv trycker på skicka där." : dela ? "Välj din mejlapp i nästa steg, så följer texten och PDF:en med. Adressen skriver du in där." : "Ladda ner PDF:en och bifoga den i mejlet."}</p>${last() || underlag ? "" : `<p class="saknas">Tillsynen är inte markerad som klar än, så protokollet kan fortfarande ändras.</p>`}
-    <label class="f">Till<input id="m-till" type="email" value="${esc(saljare ? bes.u.saljarMejl : bes.skickatTill)}" autocomplete="off"></label><label class="f">Ämne<input id="m-amne" value="${esc(amne)}"></label><label class="f">Text<textarea id="m-text" rows="9">${esc(text)}</textarea></label>
+  dlg.innerHTML = `<h3>${underlag ? "Boka tid och be om underlag" : saljare ? "Mejla till säljaren" : "Mejla till föreningen"}</h3><p class="dampad">${underlag ? "Välj en tid, så skrivs den in i mejlet. Ändra texten om du vill och öppna den sedan i din mejl. Inget skickas förrän du själv trycker på skicka där." : dela ? "Välj din mejlapp i nästa steg, så följer texten och PDF:en med. Adressen skriver du in där." : "Ladda ner PDF:en och bifoga den i mejlet."}</p>${last() || underlag ? "" : `<p class="saknas">Tillsynen är inte markerad som klar än, så protokollet kan fortfarande ändras.</p>`}
+    <label class="f">Till<input id="m-till" type="email" value="${esc(saljare ? bes.u.saljarMejl : bes.skickatTill)}" autocomplete="off"></label>${underlag ? `<div class="falt tidval"><label class="f">Dag<input id="m-dag" type="date" min="${idag()}"></label><label class="f">Klockslag<input id="m-kl" type="time"></label></div><p class="saknas" id="m-fel" role="alert" hidden>Välj en dag först, eller skriv tiden i texten.</p>` : ""}<label class="f">Ämne<input id="m-amne" value="${esc(amne)}"></label><label class="f">Text<textarea id="m-text" rows="9">${esc(text)}</textarea></label>
     <div class="rad">${dela ? `<button class="btn guld" id="m-dela" disabled>Skapar PDF…</button>` : underlag ? `<a class="btn guld" id="m-oppna" target="_blank">Öppna mejl</a>` : `<button class="btn guld" id="m-pdf">1. Ladda ner PDF</button><a class="btn" id="m-oppna" target="_blank">2. Öppna mejl</a>`}<button class="btn liten" id="m-kopiera">Kopiera texten</button><button class="btn liten" data-stang>Stäng</button></div>`;
   const lank = () => { const a = $("#m-oppna"); if (a) a.href = `mailto:${encodeURIComponent($("#m-till").value).replace(/%40/g, "@")}?subject=${encodeURIComponent($("#m-amne").value)}&body=${encodeURIComponent($("#m-text").value.replace(/\n/g, "\r\n"))}`; };
   if (saljare) $("#m-till").addEventListener("change", e => { bes.u.saljarMejl = e.target.value.trim(); spara(); const f = $("#f-saljarMejl"); if (f) f.value = bes.u.saljarMejl; });
+  if (underlag) for (const f of ["#m-dag", "#m-kl"]) $(f).addEventListener("input", () => { const t = $("#m-text"); $("#m-fel").hidden = true; t.value = t.value.replace(TIDRAD, tidrad($("#m-dag").value, $("#m-kl").value)); });
+  if (underlag) $("#m-oppna").addEventListener("click", e => { if ($("#m-text").value.includes(INGENTID)) { e.preventDefault(); $("#m-fel").hidden = false; $("#m-dag").focus(); } });
   lank(); dlg.querySelectorAll("input,textarea").forEach(e => e.addEventListener("input", lank));
   if (dela) pdf.then(({ blob }) => {
     const k = $("#m-dela"), fil = new File([blob], filnamn(), { type: "application/pdf" }); if (!k) return;

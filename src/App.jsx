@@ -177,6 +177,9 @@ const normalizeOrganization = (o) => ({
   // Rapportmottagare: hit går driftrapporten när den skickas till styrelsen.
   email: o.email || "",
   kontaktperson: o.kontaktperson || "",
+  // Dagen då förvaltningen börjar (ÅÅÅÅ-MM-DD). Tomt = redan igång. Före startdatum
+  // räknas inga checklistor som ogjorda.
+  startDatum: o.startDatum || "",
   // Standard = kvartalsrapport till styrelsen. Plus = månadsvis driftstatus.
   avtalsniva: AVTALSNIVAER.includes(o.avtalsniva) ? o.avtalsniva : "Standard",
   notes: o.notes || "",
@@ -218,6 +221,11 @@ const normalizeOrganization = (o) => ({
   // — den påverkar ingen beräkning, eftersom avläsningen ändå är en per förening.
   matarplatser: o.matarplatser || {},
 });
+
+const startDatumFor = (state, propertyId) => {
+  const orgId = state.properties.find((p) => p.id === propertyId)?.orgId;
+  return state.organizations.find((o) => o.id === orgId)?.startDatum || "";
+};
 
 // Föreningens uppvärmda area: summan av fastigheternas Atemp, om du inte angett
 // en total direkt på föreningen. Detta är nämnaren i kWh/m².
@@ -847,6 +855,31 @@ const FONT_IMPORT = `
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Inter:wght@400;500;600;700&display=swap');
 `;
 
+const GLOBAL_CSS = `${FONT_IMPORT}
+        * { box-sizing: border-box; }
+        ::selection { background: #0D0C0A; color: #fff; }
+        button { font-family: inherit; font-variant-numeric: inherit; cursor: pointer; }
+        input, select, textarea { font-family: inherit; }
+        .fk-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+        .fk-scroll::-webkit-scrollbar-thumb { background: #DDD2BD; border-radius: 4px; }
+        @keyframes fk-spin { to { transform: rotate(360deg); } }
+        @keyframes fk-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+        .fk-tab-btn:focus-visible, .fk-btn:focus-visible, .fk-input:focus-visible { outline: 2px solid #86641F; outline-offset: 2px; }
+        @media (max-width: 640px) {
+          input, select, textarea { font-size: 16px !important; }
+          /* På mobil staplas formulärfälten under varandra i stället för att
+             trängas två-och-två. Framför allt Datum + Timmar i tidrader blev
+             tokiga sida vid sida eftersom iOS ritar datumfältet brett. */
+          .fk-form-row { grid-template-columns: 1fr !important; }
+        }
+        @media print {
+          body * { visibility: hidden; }
+          .fk-print-area, .fk-print-area * { visibility: visible; }
+          .fk-print-area { position: fixed; top: 0; left: 0; width: 100%; padding: 24px; background: #fff; }
+          .fk-no-print { display: none !important; }
+        }
+`;
+
 export default function App() {
   const [session, setSession] = useState(undefined); // undefined = laddar, null = ej inloggad
 
@@ -1213,6 +1246,7 @@ function AuthenticatedApp({ session }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [orgModal, setOrgModal] = useState(null); // null | "list" | "add" | { editId }
+  const [path, goTo] = usePath();
 
   useEffect(() => {
     if (toast) {
@@ -1254,6 +1288,24 @@ function AuthenticatedApp({ session }) {
 
   const properties = state.properties;
   const organizations = state.organizations || [];
+
+  if (path === DRIFT_PATH || path.startsWith(`${DRIFT_PATH}/`)) {
+    return (
+      <DriftrapportDel
+        state={state}
+        setState={setState}
+        orgId={path.slice(DRIFT_PATH.length + 1)}
+        goTo={goTo}
+        actor={actorName}
+        notify={notify}
+        saving={saving}
+        lastSavedAt={lastSavedAt}
+        error={error}
+        retry={retry}
+        toast={toast}
+      />
+    );
+  }
 
   // propertyId kan ha två former:
   //   "all"          — samtliga föreningar
@@ -1317,6 +1369,7 @@ function AuthenticatedApp({ session }) {
         ...state,
         organizations: [...organizations, newOrg],
         properties: [...state.properties, forstaFastighet],
+        checklistTemplates: [...state.checklistTemplates, ...standardChecklistsFor(state, forstaFastighet.id)],
       });
       setPropertyId(`org:${newOrg.id}`);
       notify("Förening tillagd");
@@ -1356,40 +1409,19 @@ function AuthenticatedApp({ session }) {
     { id: "felanmalan", label: "Felanmälan" },
     { id: "tillaggstjanst", label: "Tilläggstjänster" },
     { id: "debitering", label: "Debitering" },
-    { id: "driftrapporter", label: "Driftrapporter" },
     { id: "backup", label: "Backup" },
-    // Egen app i public/besiktning.html. Den delar inloggning och databas med N2-appen
-    // och ligger för sig sist i menyn, skild från det dagliga arbetsflödet.
-    { id: "besiktning", label: "Besiktning", href: "/besiktning.html" },
+    // Egna delar av appen. De ligger för sig sist i menyn, skilda från det dagliga
+    // arbetsflödet. Besiktning är en egen app i public/besiktning.html som delar inloggning
+    // och databas med N2-appen. Driftrapport ligger kvar här och byter bara vy, så att
+    // en sparning som pågår aldrig avbryts av en sidladdning.
+    { id: "driftrapport", label: "Driftrapport", open: () => goTo(DRIFT_PATH), first: true },
+    { id: "besiktning", label: "Besiktning", open: () => window.location.assign("/besiktning.html") },
   ];
 
 
   return (
     <div style={S.app}>
-      <style>{`${FONT_IMPORT}
-        * { box-sizing: border-box; }
-        ::selection { background: #0D0C0A; color: #fff; }
-        button { font-family: inherit; font-variant-numeric: inherit; cursor: pointer; }
-        input, select, textarea { font-family: inherit; }
-        .fk-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-        .fk-scroll::-webkit-scrollbar-thumb { background: #DDD2BD; border-radius: 4px; }
-        @keyframes fk-spin { to { transform: rotate(360deg); } }
-        @keyframes fk-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-        .fk-tab-btn:focus-visible, .fk-btn:focus-visible, .fk-input:focus-visible { outline: 2px solid #86641F; outline-offset: 2px; }
-        @media (max-width: 640px) {
-          input, select, textarea { font-size: 16px !important; }
-          /* På mobil staplas formulärfälten under varandra i stället för att
-             trängas två-och-två. Framför allt Datum + Timmar i tidrader blev
-             tokiga sida vid sida eftersom iOS ritar datumfältet brett. */
-          .fk-form-row { grid-template-columns: 1fr !important; }
-        }
-        @media print {
-          body * { visibility: hidden; }
-          .fk-print-area, .fk-print-area * { visibility: visible; }
-          .fk-print-area { position: fixed; top: 0; left: 0; width: 100%; padding: 24px; background: #fff; }
-          .fk-no-print { display: none !important; }
-        }
-      `}</style>
+      <style>{GLOBAL_CSS}</style>
 
       <Header
         properties={properties}
@@ -1446,11 +1478,11 @@ function AuthenticatedApp({ session }) {
                         type="button"
                         className="fk-tab-btn"
                         onClick={() => {
-                          if (t.href) window.location.assign(t.href);
+                          if (t.open) t.open();
                           else setTab(t.id);
                           setMenuOpen(false);
                         }}
-                        style={{ ...S.menuItem, ...(tab === t.id ? S.menuItemActive : {}), ...(t.href ? S.menuItemSeparate : {}) }}
+                        style={{ ...S.menuItem, ...(tab === t.id ? S.menuItemActive : {}), ...(t.open ? S.menuItemOwn : {}), ...(t.first ? S.menuItemSeparate : {}) }}
                       >
                         {t.label}
                       </button>
@@ -1465,8 +1497,8 @@ function AuthenticatedApp({ session }) {
                 <button
                   key={t.id}
                   className="fk-tab-btn"
-                  onClick={() => (t.href ? window.location.assign(t.href) : setTab(t.id))}
-                  style={{ ...S.tabBtn, ...(tab === t.id ? S.tabBtnActive : {}), ...(t.href ? S.tabBtnSeparate : {}) }}
+                  onClick={() => (t.open ? t.open() : setTab(t.id))}
+                  style={{ ...S.tabBtn, ...(tab === t.id ? S.tabBtnActive : {}), ...(t.open ? S.tabBtnOwn : {}), ...(t.first ? S.tabBtnSeparate : {}) }}
                 >
                   {t.label}
                 </button>
@@ -1540,16 +1572,6 @@ function AuthenticatedApp({ session }) {
                 notify={notify}
               />
             )}
-            {tab === "driftrapporter" && (
-              <Driftrapporter
-                state={state}
-                setState={setState}
-                scopedProps={scopedProps}
-                selectedOrg={selectedOrg}
-                actor={actorName}
-                notify={notify}
-              />
-            )}
             {tab === "backup" && (
               <Backup state={state} setState={setState} notify={notify} lastSavedAt={lastSavedAt} />
             )}
@@ -1581,6 +1603,125 @@ function AuthenticatedApp({ session }) {
   );
 }
 
+/* ------------------------------ driftrapport: egen del av appen ------------------------------ */
+
+const DRIFT_PATH = "/driftrapport";
+const currentPath = () => window.location.pathname.replace(/\/+$/, "") || "/";
+
+// Adressen styr vilken del av appen som visas, så att telefonens och
+// webbläsarens bakåtknapp fungerar och en förenings rapport går att bokmärka.
+function usePath() {
+  const [path, setPath] = useState(currentPath);
+  useEffect(() => {
+    const sync = () => setPath(currentPath());
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  const goTo = useCallback((to) => {
+    window.history.pushState(null, "", to);
+    setPath(currentPath());
+    window.scrollTo(0, 0);
+  }, []);
+  return [path, goTo];
+}
+
+// Startsidan listar föreningarna. Väljer man en öppnas dess driftrapporter.
+function DriftrapportDel({ state, setState, orgId, goTo, actor, notify, saving, lastSavedAt, error, retry, toast }) {
+  const organizations = state.organizations || [];
+  const org = organizations.find((o) => o.id === orgId) || null;
+
+  const link = (to) => ({
+    href: to,
+    onClick: (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      goTo(to);
+    },
+  });
+
+  return (
+    <div style={S.app}>
+      <style>{GLOBAL_CSS}</style>
+      <header style={S.header}>
+        <div style={S.headerLeft}>
+          <a {...link(DRIFT_PATH)} aria-label="Driftrapport, till listan" style={{ display: "flex" }}>
+            <img src="/n2-logo-full-white.png" alt="N2" style={S.headerLogo} />
+          </a>
+          <div style={S.subtitle}>{savedText(saving, lastSavedAt, "")}</div>
+        </div>
+        <nav style={S.ownNav}>
+          <a {...link("/")} style={S.ownNavLink}>N2-appen</a>
+          <button type="button" onClick={() => supabase.auth.signOut()} style={S.logoutBtn} className="fk-btn">
+            Logga ut
+          </button>
+        </nav>
+      </header>
+
+      <section style={S.ownHero}>
+        {org && <a {...link(DRIFT_PATH)} style={S.ownBack}>← Alla föreningar</a>}
+        <h1 style={S.ownHeroTitle}>{org ? org.name : "Driftrapport"}</h1>
+        {!org && <p style={S.ownHeroText}>Välj förening för att registrera mätvärden, följa förbrukningen och skicka rapporten.</p>}
+      </section>
+
+      <main style={S.main} className="fk-scroll">
+        {org ? (
+          <Driftrapporter
+            key={org.id}
+            state={state}
+            setState={setState}
+            scopedProps={state.properties.filter((p) => p.orgId === org.id)}
+            selectedOrg={org}
+            actor={actor}
+            notify={notify}
+          />
+        ) : organizations.length === 0 ? (
+          <EmptyNote text="Inga föreningar ännu. Lägg till den första i N2-appen." />
+        ) : (
+          <div style={S.ownGrid}>
+            {organizations.map((o) => {
+              const latest = (state.utilityReports || [])
+                .filter((r) => r.orgId === o.id)
+                .reduce((a, r) => (!a || r.month > a.month ? r : a), null);
+              const sent = (state.rapportlogg || [])
+                .filter((l) => l.orgId === o.id)
+                .reduce((a, l) => (!a || l.datum > a.datum ? l : a), null);
+              return (
+                <a key={o.id} {...link(`${DRIFT_PATH}/${o.id}`)} style={S.ownCard} className="fk-btn">
+                  <div style={S.cardHeading}>{o.name}</div>
+                  {o.address && <div style={S.rowSub}>{o.address}</div>}
+                  <div style={S.ownCardRow}>
+                    <span>
+                      {latest
+                        ? `Senaste: ${monthLabel(latest.month)}`
+                        : o.startDatum > todayISO()
+                        ? `Startar ${fmtDateFull(o.startDatum)}`
+                        : "Ingen rapport ännu"}
+                    </span>
+                    {latest && (
+                      <span style={{ ...S.statusPill, ...(latest.klar ? { background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47" } : {}) }}>
+                        {latest.klar ? "Klarmarkerad" : "Utkast"}
+                      </span>
+                    )}
+                  </div>
+                  {sent && <div style={{ ...S.rowSub, marginTop: 6 }}>Senast skickad {fmtDate(sent.datum)}</div>}
+                </a>
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      {error && (
+        <div style={S.errorBar}>
+          {error}
+          <button onClick={retry} style={S.retryBtn}>Försök spara igen</button>
+        </div>
+      )}
+      {toast && <div style={S.toast}>{toast}</div>}
+    </div>
+  );
+}
+
 /* ------------------------------ modal ------------------------------ */
 
 function Modal({ children, onClose }) {
@@ -1596,12 +1737,15 @@ function Modal({ children, onClose }) {
 
 /* ------------------------------ header ------------------------------ */
 
-function Header({ properties, organizations, propertyId, setPropertyId, onAddNew, userEmail, onLogout, saving, lastSavedAt }) {
-  const savedLabel = saving
+const savedText = (saving, lastSavedAt, idle) =>
+  saving
     ? "sparar…"
     : lastSavedAt
     ? `sparat ${lastSavedAt.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}`
-    : "föreningsjournal";
+    : idle;
+
+function Header({ properties, organizations, propertyId, setPropertyId, onAddNew, userEmail, onLogout, saving, lastSavedAt }) {
+  const savedLabel = savedText(saving, lastSavedAt, "föreningsjournal");
   return (
     <header style={S.header}>
       <div style={S.headerLeft}>
@@ -1655,6 +1799,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
   const [orgnr, setOrgnr] = useState(initial?.orgnr || "");
   const [email, setEmail] = useState(initial?.email || "");
   const [kontaktperson, setKontaktperson] = useState(initial?.kontaktperson || "");
+  const [startDatum, setStartDatum] = useState(initial?.startDatum || "");
   const [avtalsniva, setAvtalsniva] = useState(initial?.avtalsniva || "Standard");
   const [faRate, setFaRate] = useState(initial?.rates?.FA ?? "");
   const [tekRate, setTekRate] = useState(initial?.rates?.TEK ?? "");
@@ -1705,6 +1850,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
       address: (addresses.find((a) => a.text.trim())?.text || "").trim(),
       email: email.trim(),
       kontaktperson: kontaktperson.trim(),
+      startDatum,
       avtalsniva,
       vvAuto,
       vvBastal: Number(vvBastal) || 0,
@@ -1736,6 +1882,11 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
           Kontaktperson
           <input className="fk-input" style={S.input} value={kontaktperson} onChange={(e) => setKontaktperson(e.target.value)} placeholder="Ordförande eller motsvarande" />
         </label>
+        <label style={S.label}>
+          Startdatum (valfritt)
+          <input className="fk-input" style={S.input} type="date" value={startDatum} onChange={(e) => setStartDatum(e.target.value)} />
+          <span style={S.hint}>Checklistorna börjar räknas från den här dagen.</span>
+        </label>
       </div>
 
       <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
@@ -1764,7 +1915,7 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
         <div style={{ ...S.label, marginBottom: 8 }}>Rapportering till styrelsen</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Vart driftrapporten går och hur ofta den ska lämnas. Avvikelser som upptäcks
-          däremellan syns för dig i Driftrapporter — styrelsen behöver inte få dem varje månad.
+          däremellan syns för dig under Driftrapport — styrelsen behöver inte få dem varje månad.
         </div>
         <div style={S.formRow} className="fk-form-row">
           <label style={S.label}>
@@ -2151,7 +2302,9 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
   // Återkommande arbete hanteras nu enbart via checklistorna. "Att pricka av"
   // = innevarande period ej bekräftad; "missad" = även föregående period ej
   // bekräftad.
-  const checklistTemplates = state.checklistTemplates.filter((t) => ids.has(t.propertyId) && t.active !== false);
+  const checklistTemplates = state.checklistTemplates.filter(
+    (t) => ids.has(t.propertyId) && t.active !== false && startDatumFor(state, t.propertyId) <= today
+  );
   const runDone = (tmplId, period, interval) =>
     state.checklistRuns.some(
       (r) => r.templateId === tmplId && (r.period || periodKey(r.date, interval)) === period && r.done
@@ -2183,6 +2336,8 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
     }
     const cur = periodKey(new Date(), interval);
     const prev = recentPeriods(interval, 2)[0];
+    const start = startDatumFor(state, t.propertyId);
+    const prevCounts = !start || prev >= periodKey(start, interval);
     return {
       template: t,
       interval,
@@ -2190,7 +2345,7 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
       curKey: cur,
       subText: `${periodLabel(cur, interval)} ej bekräftad`,
       dueNow: !runDone(t.id, cur, interval),
-      missedPrev: prev !== cur && !runDone(t.id, prev, interval),
+      missedPrev: prevCounts && prev !== cur && !runDone(t.id, prev, interval),
     };
   });
   const dueNow = checklistStatus.filter((c) => c.dueNow);
@@ -2630,6 +2785,72 @@ function TaskForm({ properties, onSubmit }) {
 
 /* ------------------------------ checklistor ------------------------------ */
 
+/* --- Koppling driftrapport → checklista --- */
+
+// Punkter som bockas av när föreningens driftrapport klarmarkeras: alla punkter som
+// nämner driftrapporten, eller hela listan om den heter just "Driftrapport".
+const isDriftItem = (template, item) =>
+  /^\s*driftrapport(en|er)?\s*$/i.test(template.title || "") || /driftrapport/i.test(item.text || "");
+
+// Är alla punkter i perioden då ibockade bekräftas perioden också. Bekräftade perioder
+// rörs aldrig, och inget bockas ur om rapporten låses upp i efterhand.
+function tickDriftItems(state, report, actor) {
+  const av = actor || "Okänd";
+  const propIds = new Set(state.properties.filter((p) => p.orgId === report.orgId).map((p) => p.id));
+  const runs = [...state.checklistRuns];
+  let ticked = 0;
+  state.checklistTemplates.forEach((t) => {
+    if (t.active === false || !propIds.has(t.propertyId)) return;
+    const itemIds = t.items.filter((i) => isDriftItem(t, i)).map((i) => i.id);
+    const interval = t.dagsberoende ? gridIntervalFor(t.dagintervall) : t.interval || "vecka";
+    // Rapporten gäller en månad och pekar inte ut någon vecka, så en veckolista
+    // bockas av för veckan då rapporten klarmarkeras.
+    const period = interval === "vecka" ? periodKey(new Date(), interval) : periodKey(`${report.month}-15`, interval);
+    const at = runs.findIndex((r) => r.templateId === t.id && (r.period || periodKey(r.date, interval)) === period);
+    const run =
+      at >= 0
+        ? runs[at]
+        : { id: uid(), templateId: t.id, propertyId: t.propertyId, period, date: todayISO(), doneBy: av, checkedItemIds: [], done: false };
+    const added = itemIds.filter((id) => !run.checkedItemIds.includes(id));
+    if (run.done || added.length === 0) return;
+    ticked += added.length;
+    const next = { ...run, checkedItemIds: [...run.checkedItemIds, ...added] };
+    if (t.items.every((i) => next.checkedItemIds.includes(i.id))) {
+      next.done = true;
+      next.date = todayISO();
+      next.doneBy = av;
+      next.logg = [
+        ...(run.logg || []),
+        { datum: todayISO(), av, handelse: "Bekräftad", kommentar: `via driftrapport ${monthLabel(report.month)}` },
+      ];
+    }
+    if (at >= 0) runs[at] = next;
+    else runs.push(next);
+  });
+  return { state: ticked ? { ...state, checklistRuns: runs } : state, ticked };
+}
+
+// Checklistor markerade som standard kopieras till varje ny förening. Kommentaren
+// följer inte med, eftersom den gäller föreningen där listan skrevs.
+function standardChecklistsFor(state, propertyId) {
+  const seen = new Set();
+  return state.checklistTemplates
+    .filter((t) => t.standard && t.active !== false)
+    .filter((t) => {
+      const key = t.title.trim().toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map(({ standard, ...t }) => ({
+      ...t,
+      id: uid(),
+      propertyId,
+      comment: "",
+      items: t.items.map((i) => ({ ...i, id: uid() })),
+    }));
+}
+
 function Checklistor({ state, setState, scopedProps, actor, notify }) {
   const [showForm, setShowForm] = useState(false);
   const ids = new Set(scopedProps.map((p) => p.id));
@@ -2651,6 +2872,25 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
   // Redigering av manuell kommentar per checklista.
   const [commentEditId, setCommentEditId] = useState(null);
   const [commentDraft, setCommentDraft] = useState("");
+
+  // Standardlistor som den valda föreningen inte har, jämfört på namnet. En
+  // inaktiverad lista räknas som att den finns, eftersom den valts bort.
+  const missingStandard =
+    scopedProps.length === 1
+      ? standardChecklistsFor(state, scopedProps[0].id).filter(
+          (t) => !scopedTemplates.some((x) => x.title.trim().toLowerCase() === t.title.trim().toLowerCase())
+        )
+      : [];
+
+  const toggleStandard = (tmpl) => {
+    setState({
+      ...state,
+      checklistTemplates: state.checklistTemplates.map((t) =>
+        t.id === tmpl.id ? { ...t, standard: !t.standard } : t
+      ),
+    });
+    notify(tmpl.standard ? "Checklistan läggs inte längre in i nya föreningar" : "Checklistan läggs in i alla nya föreningar");
+  };
 
   // Visa/dölj listan över inaktiverade checklistor.
   const [showInactive, setShowInactive] = useState(false);
@@ -2854,6 +3094,24 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
 
       {showForm && <ChecklistForm properties={scopedProps} onSubmit={addTemplate} />}
 
+      {missingStandard.length > 0 && (
+        <div style={{ ...S.formSubBox, marginBottom: 14, alignItems: "flex-start" }}>
+          <div style={{ ...S.rowSub, margin: 0 }}>
+            Föreningen saknar standardlistor: {missingStandard.map((t) => t.title).join(", ")}.
+          </div>
+          <button
+            style={S.secondaryBtnSmall}
+            className="fk-btn"
+            onClick={() => {
+              setState({ ...state, checklistTemplates: [...state.checklistTemplates, ...missingStandard] });
+              notify("Standardlistorna är inlagda");
+            }}
+          >
+            Lägg in standardlistorna
+          </button>
+        </div>
+      )}
+
       {templates.length === 0 ? (
         <EmptyNote text="Inga checklistor ännu. Skapa en mall, t.ex. en veckovis kontroll." />
       ) : (
@@ -2865,7 +3123,12 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
             // Rutnätsindelning: för dagsberoende checklistor bestäms den av
             // dagintervallet (år/kvartal/månad/vecka), annars av valt intervall.
             const gi = dep ? gridIntervalFor(dstat.intervalDays) : interval;
-            const periods = dep ? dayGridPeriods(gi, dstat.nextDue) : recentPeriods(gi, periodCount(gi));
+            const start = startDatumFor(state, tmpl.propertyId);
+            const notStarted = start > todayISO();
+            // Perioder före startdatum visas bara om de redan har prickats av.
+            const periods = (dep ? dayGridPeriods(gi, dstat.nextDue) : recentPeriods(gi, periodCount(gi))).filter(
+              (pk) => !start || runFor(tmpl.id, pk, gi)?.done || (!notStarted && pk >= periodKey(start, gi))
+            );
             const currentKey = periodKey(new Date(), gi);
             const currentDone = !!runFor(tmpl.id, currentKey, gi)?.done;
             const last = lastDoneRun(tmpl.id, interval);
@@ -3005,9 +3268,17 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                   </button>
                 )}
 
+                <label style={{ ...S.checkRow, minHeight: 36, color: "#5D564B" }}>
+                  <input type="checkbox" checked={!!tmpl.standard} onChange={() => toggleStandard(tmpl)} style={S.checkbox} />
+                  Lägg in i nya föreningar
+                </label>
+
                 {/* Dagsberoende: nedräkning till nästa kontroll. Röd vid mindre än
                     en månad kvar eller när kontrollen är försenad. */}
-                {dep && (() => {
+                {notStarted && (
+                  <div style={{ ...S.rowSub, margin: "4px 0 6px" }}>Startar {fmtDateFull(start)}. Checklistan börjar räknas då.</div>
+                )}
+                {dep && !notStarted && (() => {
                   const c = dstat;
                   const color = !c.last ? "#756B5B" : c.overdue || c.soon ? "#A62F1E" : "#2F6B47";
                   const bg = !c.last ? "#F9F4EA" : c.overdue || c.soon ? "#FCEDED" : "#F0F5F2";
@@ -3058,7 +3329,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                 })()}
 
                 {/* "Dags nu"-signal: innevarande period är inte bekräftad ännu. */}
-                {!dep && !currentDone && (
+                {!dep && !notStarted && !currentDone && (
                   <div
                     style={{
                       marginTop: 8,
@@ -3194,6 +3465,9 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                           <span style={{ textDecoration: checked ? "line-through" : "none", opacity: checked ? 0.55 : 1 }}>
                             {item.text}
                           </span>
+                          {!checked && isDriftItem(tmpl, item) && (
+                            <span style={{ fontSize: 12, color: "#5D564B" }}>bockas av när driftrapporten klarmarkeras</span>
+                          )}
                         </label>
                       );
                     })}
@@ -3265,7 +3539,9 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                 )}
 
                 <div style={S.historyRow}>
-                  {dep
+                  {notStarted && !last
+                    ? null
+                    : dep
                     ? dstat.last
                       ? `Senast gjord: ${fmtDateFull(dstat.last.date)} av ${dstat.last.doneBy}`
                       : "Ingen kontroll registrerad ännu — tryck ”Registrera”."
@@ -6916,8 +7192,9 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
   };
 
   const markKlar = (r) => {
+    const res = tickDriftItems(state, r, actor);
     setState({
-      ...state,
+      ...res.state,
       utilityReports: state.utilityReports.map((x) =>
         x.id === r.id
           ? {
@@ -6930,7 +7207,7 @@ function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, noti
           : x
       ),
     });
-    notify(`${monthLabel(r.month)} klarmarkerad — kan nu skickas och laddas ner`);
+    notify(`${monthLabel(r.month)} klarmarkerad${res.ticked ? " och avprickad i checklistan" : ""} — kan nu skickas och laddas ner`);
   };
 
   const unlockKlar = (r, reason) => {
@@ -8533,7 +8810,8 @@ const S = {
     minHeight: 48,
   },
   tabBtnActive: { color: "#E3C272", borderBottom: "3px solid #C9A046" },
-  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #4A4030", paddingLeft: 22, color: "#E3C272" },
+  tabBtnOwn: { color: "#E3C272" },
+  tabBtnSeparate: { marginLeft: "auto", borderLeft: "1px solid #4A4030", paddingLeft: 22 },
 
   // Hamburgermeny — visas i stället för flikraden när appen körs som
   // installerad app (standalone/PWA).
@@ -8609,7 +8887,19 @@ const S = {
     background: "#0D0C0A",
     borderLeft: "3px solid #C9A046",
   },
-  menuItemSeparate: { marginTop: 8, borderTop: "1px solid #4A4030", borderRadius: 0, color: "#E3C272" },
+  menuItemOwn: { color: "#E3C272" },
+  menuItemSeparate: { marginTop: 8, borderTop: "1px solid #4A4030", borderRadius: 0 },
+
+  // Driftrapport som egen del av appen, i samma stil som Besiktning.
+  ownNav: { display: "flex", alignItems: "center", gap: 10 },
+  ownNavLink: { display: "inline-flex", alignItems: "center", minHeight: 40, padding: "8px 12px", color: "#E3C272", fontSize: 14, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" },
+  ownHero: { background: "linear-gradient(180deg, #0D0C0A, #1B1712)", color: "#CFC5B3", padding: "24px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 30px" },
+  ownHeroTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(32px, 6vw, 48px)", fontWeight: 600, lineHeight: 1.12, margin: 0, color: "#ECD08A" },
+  ownHeroText: { margin: "8px 0 0", fontSize: 15, maxWidth: "52ch" },
+  ownBack: { display: "inline-flex", alignItems: "center", minHeight: 40, color: "#E3C272", fontSize: 14, fontWeight: 600, textDecoration: "none" },
+  ownGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 310px), 1fr))", gap: 14 },
+  ownCard: { display: "block", background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20, color: "#1C1915", textDecoration: "none", boxShadow: "inset 0 2px 0 #C9A046" },
+  ownCardRow: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 14, fontSize: 14 },
 
   main: { padding: "26px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 80px", flex: 1, overflowY: "auto", maxWidth: "none", margin: "0 auto", width: "100%" },
 

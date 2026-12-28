@@ -294,6 +294,9 @@ const normalizeOrder = (o) => ({
   priceCategory: o.priceCategory === "FA" || o.priceCategory === "TEK" ? o.priceCategory : "FA",
   billCount: Number(o.billCount || 0),
   billInvoicedInBasisId: o.billInvoicedInBasisId || null,
+  // Fasta priser exkl. moms, t.ex. från en överlåtelsetillsyn. Räknas aldrig
+  // upp med materialpåslag och räknas inte som timmar.
+  fixedPrices: Array.isArray(o.fixedPrices) ? o.fixedPrices : [],
   cancelled: !!o.cancelled,
   cancelledAt: o.cancelledAt || null,
   cancelledReason: o.cancelledReason || null,
@@ -4622,6 +4625,12 @@ function createBillingActions(state, setState, actor, notify) {
   const unbilledPurchaseCost = (orderId) =>
     unbilledPurchases(orderId).reduce((s, p) => s + Number(p.price || 0), 0);
 
+  // Fasta priser ligger på själva ordern och "förbrukas" i ett underlag precis som inköp.
+  const unbilledFixedPrices = (orderId) =>
+    ((state.billableOrders || []).find((o) => o.id === orderId)?.fixedPrices || []).filter((f) => !f.invoicedInBasisId);
+  const unbilledFixedAmount = (orderId) =>
+    unbilledFixedPrices(orderId).reduce((s, f) => s + Number(f.price || 0), 0);
+
   // Tidigare inskrivna leverantörer, unika och sorterade — matar rullistan så
   // att man slipper skriva in samma leverantör två gånger.
   const knownSuppliers = () => {
@@ -4750,6 +4759,7 @@ function createBillingActions(state, setState, actor, notify) {
     const includeBil = order.billCount > 0 && !order.billInvoicedInBasisId;
     const pct = markupPctFor(order);
     const availablePurchases = unbilledPurchases(order.id);
+    const fixedPrices = unbilledFixedPrices(order.id).map((f) => ({ id: f.id, text: f.text || order.title, price: Number(f.price || 0) }));
 
     // Om anroparen inte skickar med rader tar vi som standard med alla ej
     // fakturerade inköp, fullt pris, med påslag — så äldre anropsvägar funkar.
@@ -4798,6 +4808,7 @@ function createBillingActions(state, setState, actor, notify) {
       // Inköpsrader med sitt eget påslag, sparade permanent i underlaget.
       purchases: purchaseRecords,
       purchaseIds: purchaseRecords.map((r) => r.purchaseId),
+      fixedPrices,
     };
     setState({
       ...state,
@@ -4809,7 +4820,15 @@ function createBillingActions(state, setState, actor, notify) {
         consumedPurchaseIds.has(p.id) ? { ...p, invoicedInBasisId: basisId } : p
       ),
       billableOrders: state.billableOrders.map((o) =>
-        o.id === order.id && includeBil ? { ...o, billInvoicedInBasisId: basisId } : o
+        o.id === order.id
+          ? {
+              ...o,
+              billInvoicedInBasisId: includeBil ? basisId : o.billInvoicedInBasisId,
+              fixedPrices: (o.fixedPrices || []).map((f) =>
+                fixedPrices.some((x) => x.id === f.id) ? { ...f, invoicedInBasisId: basisId } : f
+              ),
+            }
+          : o
       ),
     });
     notify("Faktureringsunderlag sparat");
@@ -4832,6 +4851,7 @@ function createBillingActions(state, setState, actor, notify) {
     unbilledPurchases,
     purchaseCost,
     unbilledPurchaseCost,
+    unbilledFixedAmount,
     knownSuppliers,
     markupPctFor,
     // rateFor(order) — timpriset för den ordern. (Tidigare pekade den här på
@@ -4886,7 +4906,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
   );
   const filteredOrderIds = new Set(filteredOrders.map((o) => o.id));
   const toInvoice = filteredOrders.filter(
-    (o) => billing.unbilledHours(o.id) > 0 || billing.unbilledPurchaseCost(o.id) > 0
+    (o) => billing.unbilledHours(o.id) > 0 || billing.unbilledPurchaseCost(o.id) > 0 || billing.unbilledFixedAmount(o.id) > 0
   );
   const alreadyInvoiced = filteredOrders.filter((o) => hasBasis(o.id));
 
@@ -4898,6 +4918,8 @@ function Debitering({ state, scopedProps, billing, notify }) {
   // Inköp som ännu inte tagits med i något underlag (exkl. påslag) — en egen
   // faktor i debiteringen vid sidan av timmarna.
   const totalUnbilledPurchase = filteredOrders.reduce((s, o) => s + billing.unbilledPurchaseCost(o.id), 0);
+
+  const totalUnbilledFixed = filteredOrders.reduce((s, o) => s + billing.unbilledFixedAmount(o.id), 0);
 
   const filteredBasis = propertyBasis.filter((b) => filteredOrderIds.has(b.orderId));
   const totalLogged = filteredBasis.reduce((s, b) => s + Number(b.loggedHours || 0), 0);
@@ -4912,6 +4934,8 @@ function Debitering({ state, scopedProps, billing, notify }) {
   const bilTotalKr = filteredBasis.reduce((s, b) => s + Number(b.billCount || 0) * Number(b.billRate || 0), 0);
   // Fakturerade inköp inkl. påslag, summerat över underlagen i urvalet.
   const purchaseTotalKr = filteredBasis.reduce((s, b) => s + basisPurchaseAmount(b), 0);
+
+  const fixedTotalKr = filteredBasis.reduce((s, b) => s + basisFixedAmount(b), 0);
 
   const orderInvoicedAmount = (orderId) =>
     invoiceBasis.filter((b) => b.orderId === orderId).reduce((s, b) => s + basisTotal(b), 0);
@@ -5046,6 +5070,12 @@ function Debitering({ state, scopedProps, billing, notify }) {
                 <div style={{ ...S.statValue, fontSize: 22, color: "#86641F" }}>{totalUnbilledPurchase.toLocaleString("sv-SE")} kr</div>
                 <div style={S.statLabel}>Ofakturerade inköp (exkl. påslag)</div>
               </div>
+              {totalUnbilledFixed > 0 && (
+                <div style={S.statCard}>
+                  <div style={{ ...S.statValue, fontSize: 22, color: "#86641F" }}>{totalUnbilledFixed.toLocaleString("sv-SE")} kr</div>
+                  <div style={S.statLabel}>Ofakturerade fasta priser</div>
+                </div>
+              )}
               <div style={S.statCard}>
                 <div style={S.statValue}>{filteredOrders.length}</div>
                 <div style={S.statLabel}>Klarmarkerade ärenden</div>
@@ -5098,6 +5128,12 @@ function Debitering({ state, scopedProps, billing, notify }) {
                 <div style={{ ...S.kpiValue, color: "#2F6B47" }}>{purchaseTotalKr.toLocaleString("sv-SE")} kr</div>
                 <div style={S.kpiLabel}>Fakturerade inköp (inkl. påslag)</div>
               </div>
+              {fixedTotalKr > 0 && (
+                <div style={S.kpiBlock}>
+                  <div style={{ ...S.kpiValue, color: "#2F6B47" }}>{fixedTotalKr.toLocaleString("sv-SE")} kr</div>
+                  <div style={S.kpiLabel}>Fakturerade fasta priser</div>
+                </div>
+              )}
             </div>
 
             {totalLogged === 0 && (
@@ -5118,7 +5154,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
           {sortOrders(toInvoice, sortBy, (o) => ({
             date: o.completedAt,
             hours: billing.loggedHours(o.id),
-            amount: billing.unbilledHours(o.id) * billing.rateFor(o) + billing.unbilledPurchaseCost(o.id),
+            amount: billing.unbilledHours(o.id) * billing.rateFor(o) + billing.unbilledPurchaseCost(o.id) + billing.unbilledFixedAmount(o.id),
           })).map((o) => (
             <DebiteringOrderCard
               key={o.id}
@@ -5144,7 +5180,8 @@ function Debitering({ state, scopedProps, billing, notify }) {
             amount: orderInvoicedAmount(o.id),
           })).map((o) => {
               const isOpen = expandedRows.has(o.id);
-              const stillUnbilled = billing.unbilledHours(o.id) > 0 || billing.unbilledPurchaseCost(o.id) > 0;
+              const stillUnbilled =
+                billing.unbilledHours(o.id) > 0 || billing.unbilledPurchaseCost(o.id) > 0 || billing.unbilledFixedAmount(o.id) > 0;
               return (
                 <div key={o.id} style={{ ...S.issueCard, background: "#F5FBF6", borderColor: "#C3E4C6" }}>
                   {/* Kompakt rad — klicka för att fälla ut underlaget. */}
@@ -5177,6 +5214,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
                         {orderInvoicedPurchase(o.id) > 0 && ` · varav inköp ${orderInvoicedPurchase(o.id).toLocaleString("sv-SE")} kr`}
                         {billing.unbilledHours(o.id) > 0 && ` · ${billing.unbilledHours(o.id)} h kvar att fakturera`}
                         {billing.unbilledPurchaseCost(o.id) > 0 && ` · inköp kvar att fakturera`}
+                        {billing.unbilledFixedAmount(o.id) > 0 && ` · fast pris kvar att fakturera`}
                       </div>
                       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
                         <button style={S.stampBtn} className="fk-btn" onClick={() => setOpenOrderId(o.id)}>
@@ -5198,7 +5236,8 @@ function DebiteringOrderCard({ order: o, billing, propertyName, isOpen, onToggle
   const logged = billing.loggedHours(o.id);
   const unbilled = billing.unbilledHours(o.id);
   const unbilledPurchase = billing.unbilledPurchaseCost(o.id);
-  const unbilledAmount = unbilled * billing.rateFor(o) + unbilledPurchase;
+  const unbilledFixed = billing.unbilledFixedAmount(o.id);
+  const unbilledAmount = unbilled * billing.rateFor(o) + unbilledPurchase + unbilledFixed;
   return (
     <div style={{ ...S.issueCard, background: "#FFFDF3", borderColor: "#F0E4A8" }}>
       {/* Kompakt rad — klicka för att fälla ut detaljer och åtgärd. */}
@@ -5226,6 +5265,7 @@ function DebiteringOrderCard({ order: o, billing, propertyName, isOpen, onToggle
             {logged} h loggat · {unbilled} h att fakturera{o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
             {o.billCount > 0 && ` · Bil ${o.billCount} st`}
             {unbilledPurchase > 0 && ` · Inköp ${unbilledPurchase.toLocaleString("sv-SE")} kr att fakturera`}
+            {unbilledFixed > 0 && ` · Fast pris ${unbilledFixed.toLocaleString("sv-SE")} kr att fakturera`}
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
             <button style={S.stampBtn} className="fk-btn" onClick={onOpen}>
@@ -5376,6 +5416,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
   // Klick på raden fäller ut detaljer, åtgärder och loggade timmar.
   const orderRow = (o) => {
     const logged = billing.loggedHours(o.id);
+    const fixed = (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0);
     const isOpen = expandedRows.has(o.id);
     const statusLabel = o.cancelled ? "Makulerad" : o.status === "Klar" ? "Klar" : "Pågår";
     const cardTint = o.cancelled
@@ -5421,6 +5462,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
             )}
 
             <div style={{ ...S.rowSub, marginTop: 8 }}>
+              {fixed > 0 && `Fast pris ${fixed.toLocaleString("sv-SE")} kr exkl. moms · `}
               {logged} h loggat{o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
               {o.billCount > 0 && ` · Bil ${o.billCount} st`}
             </div>
@@ -5505,7 +5547,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
           {sortOrders(pending, sortBy, (o) => ({
             date: o.reportedDate,
             hours: billing.loggedHours(o.id),
-            amount: billing.loggedHours(o.id) * billing.rateFor(o),
+            amount: billing.loggedHours(o.id) * billing.rateFor(o) + (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0),
           })).map(orderRow)}
         </div>
       )}
@@ -5524,7 +5566,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
               {sortOrders(handled, sortBy, (o) => ({
                 date: o.cancelled ? o.cancelledAt : o.completedAt,
                 hours: billing.loggedHours(o.id),
-                amount: billing.loggedHours(o.id) * billing.rateFor(o),
+                amount: billing.loggedHours(o.id) * billing.rateFor(o) + (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0),
               })).map(orderRow)}
             </div>
           )}
@@ -5736,6 +5778,8 @@ function OrderDetail({
   // Inköp följer samma regel som tidrader.
   const canEditPurchases = canEditTime;
   const unbilledPurchases = purchases.filter((p) => !p.invoicedInBasisId);
+  const fixedPrices = order.fixedPrices || [];
+  const unbilledFixed = fixedPrices.filter((f) => !f.invoicedInBasisId).reduce((s, f) => s + Number(f.price || 0), 0);
   const hasExistingBasis = basisList.length > 0;
 
   const confirmCancel = () => {
@@ -5863,7 +5907,25 @@ function OrderDetail({
             <div style={S.statLabel}>Inköp att fakturera (exkl. påslag)</div>
           </div>
         )}
+        {fixedPrices.length > 0 && (
+          <div style={S.statCard}>
+            <div style={{ ...S.statValue, fontSize: 20, color: "#86641F" }}>{unbilledFixed.toLocaleString("sv-SE")} kr</div>
+            <div style={S.statLabel}>Fast pris att fakturera (exkl. moms)</div>
+          </div>
+        )}
       </div>
+
+      {fixedPrices.length > 0 && (
+        <div style={{ ...S.panel, marginBottom: 18 }}>
+          <h3 style={S.panelTitle}>Fast pris</h3>
+          {fixedPrices.map((f) => (
+            <div key={f.id} style={S.rowSub}>
+              {f.text || order.title} · <strong style={{ color: "#1C1915" }}>{Number(f.price || 0).toLocaleString("sv-SE")} kr</strong> exkl. moms
+              {f.invoicedInBasisId ? " · med i ett underlag" : ""}
+            </div>
+          ))}
+        </div>
+      )}
 
       {onUpdateBillCount && (
         <div style={{ ...S.panel, marginBottom: 18 }}>
@@ -6030,7 +6092,7 @@ function OrderDetail({
       {allowInvoicing && (
         <div style={{ ...S.sectionHead, marginTop: 24 }}>
           <h3 style={S.panelTitle}>Faktureringsunderlag</h3>
-          {(unbilledHours > 0 || unbilledPurchases.length > 0 || (order.billCount > 0 && !bilLocked)) && (
+          {(unbilledHours > 0 || unbilledPurchases.length > 0 || unbilledFixed > 0 || (order.billCount > 0 && !bilLocked)) && (
             <button style={showBasisForm ? S.secondaryBtnSmall : S.primaryBtnSmall} className="fk-btn" onClick={() => setShowBasisForm((s) => !s)}>
               {showBasisForm ? "Avbryt" : "Skapa underlag"}
             </button>
@@ -6045,6 +6107,7 @@ function OrderDetail({
           bilCount={order.billCount}
           bilRate={bilRate}
           purchases={unbilledPurchases}
+          fixedAmount={unbilledFixed}
           markupPct={markupPct}
           onSubmit={(hours, note, purchaseLines) => {
             onCreateBasis(hours, note, purchaseLines);
@@ -6075,6 +6138,7 @@ function OrderDetail({
                     {b.billCount > 0 && ` · Bil ${b.billCount} st à ${b.billRate} kr`}
                     {(b.purchases || []).length > 0 &&
                       ` · ${b.purchases.length} inköp (${basisPurchaseAmount(b).toLocaleString("sv-SE")} kr)`}
+                    {basisFixedAmount(b) > 0 && ` · Fast pris ${basisFixedAmount(b).toLocaleString("sv-SE")} kr`}
                   </div>
                   {b.note && <div style={{ ...S.rowSub, marginTop: 4 }}>{b.note}</div>}
                 </div>
@@ -6101,6 +6165,7 @@ function OrderDetail({
                     {b.adjustedHours} h × {b.rate} kr/h
                     {b.billCount > 0 && ` + ${(b.billCount * b.billRate).toLocaleString("sv-SE")} kr bil`}
                     {(b.purchases || []).length > 0 && ` + ${basisPurchaseAmount(b).toLocaleString("sv-SE")} kr inköp`}
+                    {basisFixedAmount(b) > 0 && ` + ${basisFixedAmount(b).toLocaleString("sv-SE")} kr fast pris`}
                     {" · totalt "}{basisTotal(b).toLocaleString("sv-SE")} kr
                   </span>
                 )}
@@ -6313,7 +6378,7 @@ function PurchaseEntryForm({ knownSuppliers = [], markupPct = 10, onSubmit }) {
   );
 }
 
-function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases = [], markupPct = 10, onSubmit }) {
+function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases = [], fixedAmount = 0, markupPct = 10, onSubmit }) {
   const [hours, setHours] = useState(suggestedHours);
   const [note, setNote] = useState("");
   // En rad per ej fakturerat inköp. Default: ta med, fullt pris, påslag på.
@@ -6348,8 +6413,8 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
       basePrice: Number(r.basePrice) || 0,
       markup: r.markup,
     }));
-    // Måste finnas något att fakturera: tid, bil eller minst ett inköp.
-    if (hoursNum <= 0 && !includesBil && purchaseLines.length === 0) return;
+    // Måste finnas något att fakturera: tid, bil, fast pris eller minst ett inköp.
+    if (hoursNum <= 0 && !includesBil && fixedAmount <= 0 && purchaseLines.length === 0) return;
     onSubmit(hoursNum, note, purchaseLines);
   };
 
@@ -6359,6 +6424,11 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
         Timmar att fakturera just nu är föreslaget till {suggestedHours} h utifrån ej fakturerade tidrader.
         Justera vid behov, t.ex. för avrundning eller avdrag.
       </div>
+      {fixedAmount > 0 && (
+        <div style={{ ...S.rowSub, color: "#2F6B47" }}>
+          Fast pris {fixedAmount.toLocaleString("sv-SE")} kr exkl. moms läggs automatiskt till i detta underlag, utan påslag.
+        </div>
+      )}
       {includesBil && (
         <div style={{ ...S.rowSub, color: "#2F6B47" }}>
           Bil: {bilCount} st á {bilRate} kr läggs automatiskt till i detta underlag
@@ -6466,15 +6536,15 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
 const basisHoursAmount = (b) => Number(b.adjustedHours || 0) * Number(b.rate || 0);
 const basisBilAmount = (b) => Number(b.billCount || 0) * Number(b.billRate || 0);
 const basisPurchaseAmount = (b) => (b.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
-const basisTotal = (b) => basisHoursAmount(b) + basisBilAmount(b) + basisPurchaseAmount(b);
+const basisFixedAmount = (b) => (b.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0);
+const basisTotal = (b) => basisHoursAmount(b) + basisBilAmount(b) + basisPurchaseAmount(b) + basisFixedAmount(b);
 
 /* ------------------------------ pdf-generering (faktureringsunderlag) ------------------------------ */
 
 function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   const hoursAmount = basisHoursAmount(basis);
   const bilAmount = basisBilAmount(basis);
-  const purchaseAmount = basisPurchaseAmount(basis);
-  const amount = hoursAmount + bilAmount + purchaseAmount;
+  const amount = basisTotal(basis);
   const basisEntries = (entries || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1));
 
   const doc = new jsPDF({ unit: "pt", format: "a4" });
@@ -6534,6 +6604,10 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   y += 12;
 
   const rows = [];
+  (basis.fixedPrices || []).forEach((f) => {
+    const kr = `${Number(f.price || 0).toLocaleString("sv-SE")} kr`;
+    rows.push([`${f.text || order.title}, fast pris exkl. moms`, "1 st", kr, kr]);
+  });
   if (Number(basis.adjustedHours || 0) > 0 || Number(basis.loggedHours || 0) > 0) {
     rows.push([
       `${order.title}${basis.note ? ` — ${basis.note}` : ""}`,
@@ -6614,8 +6688,7 @@ function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, 
   const [sending, setSending] = useState(false);
   const hoursAmount = basisHoursAmount(basis);
   const bilAmount = basisBilAmount(basis);
-  const purchaseAmount = basisPurchaseAmount(basis);
-  const amount = hoursAmount + bilAmount + purchaseAmount;
+  const amount = basisTotal(basis);
   const showHoursRow = Number(basis.adjustedHours || 0) > 0 || Number(basis.loggedHours || 0) > 0;
 
   const downloadPdf = () => {
@@ -6700,6 +6773,14 @@ function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, 
             </tr>
           </thead>
           <tbody>
+            {(basis.fixedPrices || []).map((f) => (
+              <tr key={f.id}>
+                <td style={S.invoiceTd}>{f.text || order.title}, fast pris exkl. moms</td>
+                <td style={S.invoiceTd}>1 st</td>
+                <td style={S.invoiceTd}>{Number(f.price || 0).toLocaleString("sv-SE")} kr</td>
+                <td style={S.invoiceTd}>{Number(f.price || 0).toLocaleString("sv-SE")} kr</td>
+              </tr>
+            ))}
             {showHoursRow && (
               <tr>
                 <td style={S.invoiceTd}>{order.title}{basis.note ? ` — ${basis.note}` : ""}</td>

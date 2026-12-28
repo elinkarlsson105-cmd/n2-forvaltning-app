@@ -193,8 +193,8 @@ const normalizeOrganization = (o) => ({
   // Rapportmottagare: hit går driftrapporten när den skickas till styrelsen.
   email: o.email || "",
   kontaktperson: o.kontaktperson || "",
-  // Dagen då förvaltningen börjar (ÅÅÅÅ-MM-DD). Tomt = redan igång. Före startdatum
-  // räknas inga checklistor som ogjorda.
+  // Dagen då förvaltningen börjar (ÅÅÅÅ-MM-DD). Före startdatum räknas inga
+  // checklistor som ogjorda. Tomt = se raknasFran().
   startDatum: o.startDatum || "",
   // Standard = kvartalsrapport till styrelsen. Plus = månadsvis driftstatus.
   avtalsniva: AVTALSNIVAER.includes(o.avtalsniva) ? o.avtalsniva : "Standard",
@@ -248,6 +248,17 @@ const normalizeOrganization = (o) => ({
 const startDatumFor = (state, propertyId) => {
   const orgId = state.properties.find((p) => p.id === propertyId)?.orgId;
   return state.organizations.find((o) => o.id === orgId)?.startDatum || "";
+};
+
+// Dagen som checklistorna räknas från. Saknar föreningen startdatum räknas de från
+// den första bekräftade kontrollen, och utan sådan från i dag, så att perioder
+// innan föreningen fördes in aldrig ser missade ut.
+const raknasFran = (state, propertyId) => {
+  const start = startDatumFor(state, propertyId);
+  if (start) return start;
+  const orgId = state.properties.find((p) => p.id === propertyId)?.orgId;
+  const ids = new Set(state.properties.filter((p) => p.id === propertyId || (orgId && p.orgId === orgId)).map((p) => p.id));
+  return state.checklistRuns.reduce((a, r) => (r.done && r.date && ids.has(r.propertyId) && r.date < a ? r.date : a), todayISO());
 };
 
 // Föreningens uppvärmda area: summan av fastigheternas Atemp, om du inte angett
@@ -1672,11 +1683,11 @@ function AuthenticatedApp({ session }) {
     { id: "debitering", label: "Debitering" },
     { id: "backup", label: "Backup" },
     // Egna delar av appen. De ligger för sig sist i menyn, skilda från det dagliga
-    // arbetsflödet. Överlåtelsetillsyn är en egen app i public/besiktning.html som delar inloggning
+    // arbetsflödet. Tillsyner är en egen app i public/besiktning.html som delar inloggning
     // och databas med N2-appen. Driftrapport ligger kvar här och byter bara vy, så att
     // en sparning som pågår aldrig avbryts av en sidladdning.
     { id: "driftrapport", label: "Driftrapport", open: () => goTo(DRIFT_PATH), first: true },
-    { id: "besiktning", label: "Överlåtelsetillsyn", open: () => window.location.assign("/besiktning.html") },
+    { id: "besiktning", label: "Tillsyner", open: () => window.location.assign("/besiktning.html") },
   ];
 
 
@@ -2638,8 +2649,8 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
     }
     const cur = periodKey(new Date(), interval);
     const prev = recentPeriods(interval, 2)[0];
-    const start = startDatumFor(state, t.propertyId);
-    const prevCounts = !start || prev >= periodKey(start, interval);
+    const start = raknasFran(state, t.propertyId);
+    const prevCounts = prev >= periodKey(start, interval);
     return {
       template: t,
       interval,
@@ -3094,6 +3105,14 @@ function TaskForm({ properties, onSubmit }) {
 const isDriftItem = (template, item) =>
   /^\s*driftrapport(en|er)?\s*$/i.test(template.title || "") || /driftrapport/i.test(item.text || "");
 
+// Punkter som bockas av när den årliga övergripande tillsynen klarmarkeras under
+// Tillsyner. Själva avprickningen görs i databasen (besiktning_arspunkt), och samma
+// uttryck finns där i besiktning_ar_arspunkt.
+const ARSPUNKT =
+  "övergripande\\s+tillsyn|fastighets(besiktning|tillsyn)|års(besiktning|tillsyn)|(årlig|årliga|årets|gemensam|gemensamma)\\s+(okulär|okulära)?\\s*(tillsyn|besiktning)(en)?\\s*$|(tillsyn|besiktning|rundvandring|rond)(en)?\\s+(\\S+\\s+){0,3}med\\s+styrelsen";
+const isTillsynItem = (template, item) =>
+  new RegExp(ARSPUNKT, "i").test(item.text || "") || new RegExp(`^\\s*(${ARSPUNKT})\\s*$`, "i").test(template.title || "");
+
 // Är alla punkter i perioden då ibockade bekräftas perioden också. Bekräftade perioder
 // rörs aldrig här. Låses rapporten upp eller raderas tar untickDriftItems tillbaka.
 function tickDriftItems(state, report, actor) {
@@ -3195,6 +3214,23 @@ function standardChecklistsFor(state, propertyId) {
   }));
 }
 
+// Fyll i föreningens startdatum direkt under Checklistor.
+function StartDatumRad({ org, onSave }) {
+  const [datum, setDatum] = useState("");
+  return (
+    <div style={{ ...S.formSubBox, marginBottom: 14, alignItems: "flex-start" }}>
+      <label style={S.label}>
+        När började ni förvalta {org.name}?
+        <input className="fk-input" style={S.input} type="date" value={datum} onChange={(e) => setDatum(e.target.value)} />
+        <span style={S.hint}>Checklistorna räknas från den dagen. Datumet sparas som startdatum på föreningskortet.</span>
+      </label>
+      <button style={S.secondaryBtnSmall} className="fk-btn" disabled={datum < "2000-01-01"} onClick={() => onSave(datum)}>
+        Spara startdatum
+      </button>
+    </div>
+  );
+}
+
 function Checklistor({ state, setState, scopedProps, actor, notify }) {
   const [showForm, setShowForm] = useState(false);
   const ids = new Set(scopedProps.map((p) => p.id));
@@ -3206,6 +3242,11 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
   const scopedTemplates = state.checklistTemplates.filter((t) => ids.has(t.propertyId));
   const templates = scopedTemplates.filter((t) => t.active !== false);
   const inactiveTemplates = scopedTemplates.filter((t) => t.active === false);
+
+  // Föreningar med checklistor men utan startdatum på föreningskortet.
+  const utanStart = state.organizations.filter(
+    (o) => !o.startDatum && templates.some((t) => state.properties.find((p) => p.id === t.propertyId)?.orgId === o.id)
+  );
 
   // Vilken periodruta som är öppen just nu: { templateId, period }.
   const [active, setActive] = useState(null);
@@ -3457,6 +3498,17 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
         </div>
       )}
 
+      {utanStart.map((o) => (
+        <StartDatumRad
+          key={o.id}
+          org={o}
+          onSave={(datum) => {
+            setState({ ...state, organizations: state.organizations.map((x) => (x.id === o.id ? { ...x, startDatum: datum } : x)) });
+            notify("Startdatumet är sparat");
+          }}
+        />
+      ))}
+
       {templates.length === 0 ? (
         <EmptyNote text="Inga checklistor ännu. Skapa en mall, t.ex. en veckovis kontroll." />
       ) : (
@@ -3468,11 +3520,11 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
             // Rutnätsindelning: för dagsberoende checklistor bestäms den av
             // dagintervallet (år/kvartal/månad/vecka), annars av valt intervall.
             const gi = dep ? gridIntervalFor(dstat.intervalDays) : interval;
-            const start = startDatumFor(state, tmpl.propertyId);
+            const start = raknasFran(state, tmpl.propertyId);
             const notStarted = start > todayISO();
             // Perioder före startdatum visas bara om de redan har prickats av.
             const periods = (dep ? dayGridPeriods(gi, dstat.nextDue) : recentPeriods(gi, periodCount(gi))).filter(
-              (pk) => !start || runFor(tmpl.id, pk, gi)?.done || (!notStarted && pk >= periodKey(start, gi))
+              (pk) => runFor(tmpl.id, pk, gi)?.done || (!notStarted && pk >= periodKey(start, gi))
             );
             const currentKey = periodKey(new Date(), gi);
             const currentDone = !!runFor(tmpl.id, currentKey, gi)?.done;
@@ -3815,6 +3867,9 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                           </span>
                           {!checked && isDriftItem(tmpl, item) && (
                             <span style={{ fontSize: 12, color: "#5D564B" }}>bockas av när driftrapporten klarmarkeras</span>
+                          )}
+                          {!checked && isTillsynItem(tmpl, item) && (
+                            <span style={{ fontSize: 12, color: "#5D564B" }}>bockas av när den övergripande tillsynen klarmarkeras</span>
                           )}
                         </label>
                       );
@@ -10444,7 +10499,7 @@ const S = {
   menuItemOwn: { color: "#E3C272" },
   menuItemSeparate: { marginTop: 8, borderTop: "1px solid #4A4030", borderRadius: 0 },
 
-  // Driftrapport som egen del av appen, i samma stil som Överlåtelsetillsyn.
+  // Driftrapport som egen del av appen, i samma stil som Tillsyner.
   ownNav: { display: "flex", alignItems: "center", gap: 10 },
   ownNavLink: { display: "inline-flex", alignItems: "center", minHeight: 40, padding: "8px 12px", color: "#E3C272", fontSize: 14, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" },
   ownHero: { background: "linear-gradient(180deg, #0D0C0A, #1B1712)", color: "#CFC5B3", padding: "24px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 30px" },

@@ -1672,11 +1672,11 @@ function AuthenticatedApp({ session }) {
     { id: "debitering", label: "Debitering" },
     { id: "backup", label: "Backup" },
     // Egna delar av appen. De ligger för sig sist i menyn, skilda från det dagliga
-    // arbetsflödet. Besiktning är en egen app i public/besiktning.html som delar inloggning
+    // arbetsflödet. Överlåtelsetillsyn är en egen app i public/besiktning.html som delar inloggning
     // och databas med N2-appen. Driftrapport ligger kvar här och byter bara vy, så att
     // en sparning som pågår aldrig avbryts av en sidladdning.
     { id: "driftrapport", label: "Driftrapport", open: () => goTo(DRIFT_PATH), first: true },
-    { id: "besiktning", label: "Besiktning", open: () => window.location.assign("/besiktning.html") },
+    { id: "besiktning", label: "Överlåtelsetillsyn", open: () => window.location.assign("/besiktning.html") },
   ];
 
 
@@ -10444,7 +10444,7 @@ const S = {
   menuItemOwn: { color: "#E3C272" },
   menuItemSeparate: { marginTop: 8, borderTop: "1px solid #4A4030", borderRadius: 0 },
 
-  // Driftrapport som egen del av appen, i samma stil som Besiktning.
+  // Driftrapport som egen del av appen, i samma stil som Överlåtelsetillsyn.
   ownNav: { display: "flex", alignItems: "center", gap: 10 },
   ownNavLink: { display: "inline-flex", alignItems: "center", minHeight: 40, padding: "8px 12px", color: "#E3C272", fontSize: 14, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" },
   ownHero: { background: "linear-gradient(180deg, #0D0C0A, #1B1712)", color: "#CFC5B3", padding: "24px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 30px" },

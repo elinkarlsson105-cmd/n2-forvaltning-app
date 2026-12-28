@@ -2642,14 +2642,25 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
           ? "Ingen kontroll registrerad ännu"
           : overdue
           ? `Försenad · skulle gjorts ${fmtDateFull(nextDue)}`
-          : `${daysLeft} dagar kvar till nästa`,
+          : `${dagarText(daysLeft)} kvar till nästa`,
         dueNow: !last || overdue || soon,
         missedPrev: overdue,
       };
     }
+    const start = raknasFran(state, t.propertyId);
+    if (t.senastManad) {
+      const st = senastStatus(t, start, (y) => runDone(t.id, String(y), "år"));
+      return {
+        template: t,
+        interval,
+        dep: true,
+        subText: st.text + (st.missedPrev ? " · förra året missat" : ""),
+        dueNow: st.lage === "sen" || st.lage === "snart" || (st.missedPrev && st.lage !== "klar"),
+        missedPrev: st.lage === "sen" || st.missedPrev,
+      };
+    }
     const cur = periodKey(new Date(), interval);
     const prev = recentPeriods(interval, 2)[0];
-    const start = raknasFran(state, t.propertyId);
     const prevCounts = prev >= periodKey(start, interval);
     return {
       template: t,
@@ -3214,6 +3225,96 @@ function standardChecklistsFor(state, propertyId) {
   }));
 }
 
+const MANADSNAMN = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+
+// Checklistor som ska göras en gång om året, senast i en viss månad (senastManad 1-12).
+// De har intervallet "år", så avprickningen fungerar som i andra årslistor.
+const senastDag = (ar, manad) => {
+  const sista = new Date(ar, manad, 0).getDate();
+  return `${ar}-${String(manad).padStart(2, "0")}-${sista}`;
+};
+function senastStatus(tmpl, start, arGjort) {
+  const today = todayISO();
+  const ar = Number(today.slice(0, 4));
+  const manad = MANADSNAMN[tmpl.senastManad - 1];
+  // Ett år räknas bara om förvaltningen hade börjat innan månaden var slut.
+  const galler = (y) => senastDag(y, tmpl.senastManad) >= start;
+  const senast = senastDag(ar, tmpl.senastManad);
+  const kvar = daysBetween(today, senast);
+  const missedPrev = galler(ar - 1) && !arGjort(ar - 1);
+  if (arGjort(ar)) return { galler, missedPrev, lage: "klar", text: `Klar för ${ar} · nästa senast i ${manad} ${ar + 1}` };
+  if (!galler(ar)) return { galler, missedPrev, lage: "lugn", text: `Första gången senast i ${manad} ${ar + 1}` };
+  if (kvar < 0) return { galler, missedPrev, lage: "sen", text: `Försenad · skulle gjorts senast i ${manad} ${ar}` };
+  return {
+    galler,
+    missedPrev,
+    lage: kvar <= 60 ? "snart" : "lugn",
+    text: `Senast i ${manad} ${ar} · ${dagarText(kvar)} kvar`,
+  };
+}
+const dagarText = (n) => (n === 1 ? "1 dag" : `${n} dagar`);
+
+// Hur ofta en checklista ska göras, i ord.
+const narText = (t) => {
+  if (t.senastManad) return `Varje år, senast i ${MANADSNAMN[t.senastManad - 1]}`;
+  if (!t.dagsberoende) return INTERVAL_NAMES[t.interval || "vecka"] || "Varje vecka";
+  const d = Number(t.dagintervall) || 365;
+  return d === 365 ? "Ett år efter förra gången" : `${dagarText(d)} efter förra gången`;
+};
+
+// Val av när en checklista ska göras. baraAr = listan har redan bekräftade år, så
+// bara de val som räknar år för år visas och historiken ligger kvar.
+function NarValj({ value, onChange, baraAr }) {
+  const val = value.senastManad ? "senast" : value.dagsberoende ? "dagar" : value.interval || "vecka";
+  const byt = (v) =>
+    onChange({
+      interval: v === "senast" || v === "dagar" ? "år" : v,
+      senastManad: v === "senast" ? value.senastManad || 10 : null,
+      dagsberoende: v === "dagar",
+      dagintervall: v === "dagar" ? value.dagintervall || 365 : null,
+    });
+  return (
+    <div style={S.formRow} className="fk-form-row">
+      <label style={S.label}>
+        När ska den göras?
+        <select className="fk-input" style={S.input} value={val} onChange={(e) => byt(e.target.value)}>
+          {(baraAr ? ["år"] : CHECKLIST_INTERVALS).map((iv) => (
+            <option key={iv} value={iv}>{INTERVAL_NAMES[iv]}</option>
+          ))}
+          <option value="senast">Varje år, senast en viss månad</option>
+          <option value="dagar">Ett antal dagar efter förra gången</option>
+        </select>
+      </label>
+      {val === "senast" ? (
+        <label style={S.label}>
+          Senast i
+          <select className="fk-input" style={S.input} value={value.senastManad} onChange={(e) => onChange({ ...value, senastManad: Number(e.target.value) })}>
+            {MANADSNAMN.map((m, i) => (
+              <option key={m} value={i + 1}>{m}</option>
+            ))}
+          </select>
+        </label>
+      ) : val === "dagar" ? (
+        <label style={S.label}>
+          Antal dagar
+          <input
+            className="fk-input"
+            type="number"
+            min={baraAr ? 150 : 1}
+            style={S.input}
+            value={value.dagintervall ?? ""}
+            onChange={(e) => onChange({ ...value, dagintervall: e.target.value })}
+          />
+          <span style={S.hint}>365 är ett år, 180 ett halvår.</span>
+        </label>
+      ) : (
+        <div />
+      )}
+    </div>
+  );
+}
+const narOk = (v, baraAr) => !v.dagsberoende || Number(v.dagintervall) >= (baraAr ? 150 : 1);
+
 // Fyll i föreningens startdatum direkt under Checklistor.
 function StartDatumRad({ org, onSave }) {
   const [datum, setDatum] = useState("");
@@ -3293,6 +3394,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
           comment: (payload.comment || "").trim(),
           dagsberoende: !!payload.dagsberoende,
           dagintervall: payload.dagsberoende ? Number(payload.dagintervall) || 365 : null,
+          senastManad: payload.senastManad || null,
           active: true,
           items: payload.items.map((text) => ({ id: uid(), text })),
         },
@@ -3352,6 +3454,21 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
     });
     setCommentEditId(null);
     setCommentDraft("");
+  };
+
+  // Ändra när en checklista ska göras: { id, value }.
+  const [narEdit, setNarEdit] = useState(null);
+  const saveNar = () => {
+    const { id, value } = narEdit;
+    setState({
+      ...state,
+      checklistTemplates: state.checklistTemplates.map((t) =>
+        t.id === id ? { ...t, ...value, dagintervall: value.dagsberoende ? Number(value.dagintervall) : null } : t
+      ),
+    });
+    setNarEdit(null);
+    setActive(null);
+    notify("Ändringen är sparad");
   };
 
   const startEditComment = (tmpl) => {
@@ -3523,21 +3640,42 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
             const start = raknasFran(state, tmpl.propertyId);
             const notStarted = start > todayISO();
             // Perioder före startdatum visas bara om de redan har prickats av.
-            const periods = (dep ? dayGridPeriods(gi, dstat.nextDue) : recentPeriods(gi, periodCount(gi))).filter(
-              (pk) => runFor(tmpl.id, pk, gi)?.done || (!notStarted && pk >= periodKey(start, gi))
+            const sstat = tmpl.senastManad ? senastStatus(tmpl, start, (y) => !!runFor(tmpl.id, String(y), gi)?.done) : null;
+            // Listor med nedräkning eller sista månad visar en statusrad i stället för "Dags nu".
+            const lugn = dep || !!sstat;
+            const periods = recentPeriods(gi, periodCount(gi)).filter(
+              (pk) =>
+                runFor(tmpl.id, pk, gi)?.done ||
+                (!notStarted && (sstat ? sstat.galler(Number(pk)) : pk >= periodKey(start, gi)))
             );
+            const visaRutor = !lugn || periods.length > 1 || periods.some((pk) => runFor(tmpl.id, pk, gi));
+            const status = notStarted
+              ? null
+              : sstat
+              ? sstat
+              : !dep
+              ? null
+              : !dstat.last
+              ? { lage: "lugn", text: "Inte gjord ännu" }
+              : dstat.overdue
+              ? { lage: "sen", text: `Försenad · skulle gjorts ${fmtDateFull(dstat.nextDue)}` }
+              : {
+                  lage: dstat.soon ? "snart" : "klar",
+                  text: `Nästa senast ${fmtDateFull(dstat.nextDue)} · ${dagarText(dstat.daysLeft)} kvar`,
+                };
+            const bradskar = status && (status.lage === "sen" || status.lage === "snart");
+            const statusFarg = { sen: "#A62F1E", snart: "#96600A", klar: "#2F6B47", lugn: "#756B5B" }[status?.lage];
             const currentKey = periodKey(new Date(), gi);
             const currentDone = !!runFor(tmpl.id, currentKey, gi)?.done;
             const last = lastDoneRun(tmpl.id, interval);
-            const intervalLabel = INTERVAL_NAMES[interval] || "Varje vecka";
             const dueWord = interval === "vecka" ? "vecka" : interval === "månad" ? "månad" : interval === "kvartal" ? "kvartal" : "år";
             const activeRun =
               active && active.templateId === tmpl.id ? runFor(tmpl.id, active.period, gi) : null;
-            // Röd ram när en dagsberoende checklista är försenad eller har mindre
-            // än en månad kvar.
-            const flagRed = dep && dstat.last && (dstat.overdue || dstat.soon);
+            // Bekräftade år ligger kvar när man ändrar tiden, så länge listan räknas per år.
+            const harHistorik = hasConfirmedRuns(tmpl.id);
+            const kanAndraNar = !harHistorik || gi === "år";
             return (
-              <div key={tmpl.id} style={{ ...S.checklistCard, ...(flagRed ? { borderColor: "#A62F1E" } : {}) }}>
+              <div key={tmpl.id} style={S.checklistCard}>
                 <div style={S.checklistHead}>
                   <div>
                     <div style={S.taskCardTitle}>
@@ -3545,7 +3683,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       {showPropertyTag && <span style={S.propertyTag}>{propName(tmpl.propertyId)}</span>}
                     </div>
                     <div style={S.taskCardProp}>
-                      {tmpl.items.length} punkter · {dep ? `var ${dstat.intervalDays}:e dag` : intervalLabel}
+                      {tmpl.items.length} {tmpl.items.length === 1 ? "punkt" : "punkter"} · {narText(tmpl)}
                     </div>
                   </div>
                   <button
@@ -3655,81 +3793,32 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       Ändra
                     </button>
                   </div>
-                ) : (
-                  <button
-                    style={{ ...S.linkBtn, marginTop: 8, color: "#86641F" }}
-                    className="fk-btn"
-                    onClick={() => startEditComment(tmpl)}
-                  >
-                    + Lägg till kommentar
-                  </button>
-                )}
+                ) : null}
 
-                {/* Bara för listor som inte redan är standard. */}
-                {!standards.some((t) => sameTitle(t, tmpl)) && (
-                  <label style={{ ...S.checkRow, minHeight: 36, color: "#5D564B" }}>
-                    <input type="checkbox" checked={false} onChange={() => setStandard(tmpl, true)} style={S.checkbox} />
-                    Lägg in i nya föreningar
-                  </label>
-                )}
-
-                {/* Dagsberoende: nedräkning till nästa kontroll. Röd vid mindre än
-                    en månad kvar eller när kontrollen är försenad. */}
                 {notStarted && (
                   <div style={{ ...S.rowSub, margin: "4px 0 6px" }}>Startar {fmtDateFull(start)}. Checklistan börjar räknas då.</div>
                 )}
-                {dep && !notStarted && (() => {
-                  const c = dstat;
-                  const color = !c.last ? "#756B5B" : c.overdue || c.soon ? "#A62F1E" : "#2F6B47";
-                  const bg = !c.last ? "#F9F4EA" : c.overdue || c.soon ? "#FCEDED" : "#F0F5F2";
-                  const label = !c.last ? "EJ GJORD" : c.overdue ? "FÖRSENAD" : "NÄSTA";
-                  const big = !c.last
-                    ? "—"
-                    : c.overdue
-                    ? `${Math.abs(c.daysLeft)} d sedan`
-                    : `${c.daysLeft} d kvar`;
-                  const sub = !c.last
-                    ? "Ingen kontroll registrerad ännu"
-                    : c.overdue
-                    ? `Skulle ha gjorts ${fmtDateFull(c.nextDue)}`
-                    : `Nästa senast ${fmtDateFull(c.nextDue)}`;
-                  return (
-                    <div
-                      style={{
-                        marginTop: 10,
-                        padding: "10px 12px",
-                        borderRadius: 6,
-                        border: `1px solid ${color}`,
-                        background: bg,
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 10,
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                        <div style={{ ...S.stampBadge, borderColor: color, color }}>
-                          <div style={S.stampBadgeLabel}>{label}</div>
-                          <div style={S.stampBadgeDate}>{big}</div>
-                        </div>
-                        <span style={{ fontSize: 12.5, color: "#86641F" }}>{sub}</span>
-                      </div>
-                      {!activeRun && (
-                        <button
-                          style={{ ...S.stampBtn, background: color, color: "#fff" }}
-                          className="fk-btn"
-                          onClick={() => openPeriod(tmpl, currentKey)}
-                        >
-                          Registrera {shortPeriodLabel(currentKey, gi)}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })()}
+                {/* Status på en rad: gul när det närmar sig, röd först när det är försenat. */}
+                {status && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "8px 0 10px" }}>
+                    <span style={{ ...S.dot, background: statusFarg }} />
+                    <span style={{ flex: "1 1 200px", fontSize: 14, color: bradskar ? statusFarg : "#1C1915", fontWeight: bradskar ? 600 : 400 }}>
+                      {status.text}
+                    </span>
+                    {!activeRun && (!currentDone || status.lage === "sen") && (
+                      <button
+                        style={bradskar ? { ...S.stampBtn, background: statusFarg, color: "#fff" } : S.secondaryBtnSmall}
+                        className="fk-btn"
+                        onClick={() => openPeriod(tmpl, currentKey)}
+                      >
+                        {currentDone ? "Öppna" : "Pricka av"} {shortPeriodLabel(currentKey, gi)}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {/* "Dags nu"-signal: innevarande period är inte bekräftad ännu. */}
-                {!dep && !notStarted && !currentDone && (
+                {!lugn && !notStarted && !currentDone && (
                   <div
                     style={{
                       marginTop: 8,
@@ -3760,11 +3849,10 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                 {/* Periodrutnät: en ruta per period (vecka/månad/kvartal/år).
                     Grön ✓ = bekräftad och alla punkter ibockade.
                     Orange ✓ = bekräftad men alla punkter var inte ibockade.
-                    Gul = påbörjad (ej bekräftad). Streckad = kommande period.
+                    Gul = påbörjad (ej bekräftad).
                     Tryck på en ruta för att pricka av / registrera.
-                    Dagsberoende checklistor ritas år för år (eller finare) så att
-                    historik och kommande kontroller syns tydligt. */}
-                <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, marginTop: 6 }}>
+                    Listor med statusrad visar rutorna först när det finns historik. */}
+                {visaRutor && <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4, marginTop: 6 }}>
                   {periods.map((pk) => {
                     const run = runFor(tmpl.id, pk, gi);
                     const done = !!run?.done;
@@ -3774,31 +3862,23 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                     const partial = run && !done && run.checkedItemIds.length > 0;
                     const isActive = active && active.templateId === tmpl.id && active.period === pk;
                     const isCurrent = pk === currentKey;
-                    const isFuture = pk > currentKey;
-                    // För dagsberoende: markera rutan där nästa kontroll förfaller.
-                    // Röd endast när det är nära (mindre än en månad kvar).
-                    const isNextDue = dep && dstat.nextDue && pk === periodKey(dstat.nextDue, gi);
-                    const nextDueSoon = isNextDue && dstat.soon;
                     const doneColor = doneIncomplete ? "#B4690E" : "#2F6B47";
                     return (
                       <button
                         key={pk}
                         className="fk-btn"
-                        disabled={isFuture && !done}
-                        onClick={() => { if (!(isFuture && !done)) openPeriod(tmpl, pk); }}
+                        onClick={() => openPeriod(tmpl, pk)}
                         style={{
                           flex: "0 0 auto",
                           minWidth: 52,
                           padding: "6px 8px",
                           borderRadius: 6,
-                          cursor: isFuture && !done ? "default" : "pointer",
+                          cursor: "pointer",
                           border: isActive
                             ? "2px solid #2F6B47"
-                            : isFuture && !done
-                            ? `1px dashed ${nextDueSoon ? "#A62F1E" : "#DDD2BD"}`
                             : `1px solid ${done ? doneColor : partial ? "#96600A" : "#DDD2BD"}`,
-                          background: done ? doneColor : isFuture ? "#FFFCF6" : "#fff",
-                          color: done ? "#fff" : isFuture ? "#756B5B" : "#86641F",
+                          background: done ? doneColor : "#fff",
+                          color: done ? "#fff" : "#86641F",
                           display: "flex",
                           flexDirection: "column",
                           alignItems: "center",
@@ -3807,23 +3887,19 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       >
                         <span style={{ fontSize: 11, fontWeight: 600 }}>{shortPeriodLabel(pk, gi)}</span>
                         <span style={{ fontSize: 12, fontWeight: 700 }}>
-                          {done ? "✓" : partial ? `${run.checkedItemIds.length}/${tmpl.items.length}` : isFuture ? "·" : "–"}
+                          {done ? "✓" : partial ? `${run.checkedItemIds.length}/${tmpl.items.length}` : "–"}
                         </span>
-                        <span style={{ fontSize: 9, opacity: 0.85, minHeight: 11, color: nextDueSoon ? "#A62F1E" : undefined }}>
+                        <span style={{ fontSize: 9, opacity: 0.85, minHeight: 11 }}>
                           {doneIncomplete
                             ? `${run.checkedItemIds.length}/${tmpl.items.length}`
-                            : nextDueSoon
-                            ? "dags"
                             : isCurrent
                             ? "nu"
-                            : isFuture
-                            ? "kommer"
                             : ""}
                         </span>
                       </button>
                     );
                   })}
-                </div>
+                </div>}
 
                 {activeRun && (
                   <div style={S.runBox}>
@@ -3942,15 +4018,59 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                 )}
 
                 <div style={S.historyRow}>
-                  {notStarted && !last
+                  {lugn
+                    ? last && `Senast gjord: ${fmtDateFull(last.date)} av ${last.doneBy}`
+                    : notStarted && !last
                     ? null
-                    : dep
-                    ? dstat.last
-                      ? `Senast gjord: ${fmtDateFull(dstat.last.date)} av ${dstat.last.doneBy}`
-                      : "Ingen kontroll registrerad ännu — tryck ”Registrera”."
                     : last
                     ? `Senast bekräftad: ${periodLabel(last.period || periodKey(last.date, interval), interval)} av ${last.doneBy}`
                     : "Ingen period bekräftad ännu — tryck på en ruta för att pricka av."}
+                </div>
+
+                {narEdit?.id === tmpl.id && (
+                  <div style={{ ...S.formSubBox, marginTop: 10, alignItems: "stretch" }}>
+                    <NarValj value={narEdit.value} onChange={(value) => setNarEdit({ ...narEdit, value })} baraAr={harHistorik} />
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button style={S.primaryBtnSmall} className="fk-btn" disabled={!narOk(narEdit.value, harHistorik)} onClick={saveNar}>
+                        Spara
+                      </button>
+                      <button style={S.linkBtn} className="fk-btn" onClick={() => setNarEdit(null)}>Avbryt</button>
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 18, marginTop: 6 }}>
+                  {!tmpl.comment && commentEditId !== tmpl.id && (
+                    <button style={{ ...S.linkBtn, color: "#86641F" }} className="fk-btn" onClick={() => startEditComment(tmpl)}>
+                      + Lägg till kommentar
+                    </button>
+                  )}
+                  {kanAndraNar && narEdit?.id !== tmpl.id && (
+                    <button
+                      style={{ ...S.linkBtn, color: "#86641F" }}
+                      className="fk-btn"
+                      onClick={() =>
+                        setNarEdit({
+                          id: tmpl.id,
+                          value: {
+                            interval,
+                            senastManad: tmpl.senastManad || null,
+                            dagsberoende: dep,
+                            dagintervall: dep ? dstat.intervalDays : null,
+                          },
+                        })
+                      }
+                    >
+                      Ändra när den ska göras
+                    </button>
+                  )}
+                  {/* Bara för listor som inte redan är standard. */}
+                  {!standards.some((t) => sameTitle(t, tmpl)) && (
+                    <label style={{ ...S.checkRow, minHeight: 36, color: "#5D564B" }}>
+                      <input type="checkbox" checked={false} onChange={() => setStandard(tmpl, true)} style={S.checkbox} />
+                      Lägg in i nya föreningar
+                    </label>
+                  )}
                 </div>
               </div>
             );
@@ -3984,10 +4104,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
           {showInactive && (
             <div style={{ ...S.checklistStack, marginTop: 10 }}>
               {inactiveTemplates.map((tmpl) => {
-                const interval = tmpl.interval || "vecka";
-                const intervalLabel = tmpl.dagsberoende
-                  ? `var ${Number(tmpl.dagintervall) || 365}:e dag`
-                  : INTERVAL_NAMES[interval] || "Varje vecka";
+                const intervalLabel = narText(tmpl);
                 const confirmedCount = state.checklistRuns.filter(
                   (r) => r.templateId === tmpl.id && r.done
                 ).length;
@@ -4030,27 +4147,19 @@ function ChecklistForm({ properties, onSubmit }) {
   const [title, setTitle] = useState("");
   const [itemsText, setItemsText] = useState("");
   const [propertyId, setPropertyId] = useState(properties[0]?.id || "");
-  const [interval, setInterval] = useState("vecka");
+  const [nar, setNar] = useState({ interval: "vecka", senastManad: null, dagsberoende: false, dagintervall: null });
   const [comment, setComment] = useState("");
-  // Dagsberoende checklista: räknar ner dagar till nästa kontroll i stället för
-  // att följa kalenderperioder. Bra för t.ex. årliga besiktningar där man vill
-  // se exakt hur många dagar som är kvar.
-  const [dagsberoende, setDagsberoende] = useState(false);
-  const [dagintervall, setDagintervall] = useState(365);
-
   const submit = (e) => {
     e.preventDefault();
     const items = itemsText.split("\n").map((s) => s.trim()).filter(Boolean);
     if (!title.trim() || !propertyId || items.length === 0) return;
-    if (dagsberoende && (!dagintervall || Number(dagintervall) < 1)) return;
+    if (!narOk(nar)) return;
     onSubmit({
       title: title.trim(),
       propertyId,
-      interval,
+      ...nar,
       items,
       comment,
-      dagsberoende,
-      dagintervall: dagsberoende ? Number(dagintervall) : null,
     });
   };
 
@@ -4064,66 +4173,7 @@ function ChecklistForm({ properties, onSubmit }) {
         <PropertyPicker properties={properties} value={propertyId} onChange={setPropertyId} />
       </div>
 
-      {/* Val av hur checklistan följs upp: kalenderperioder eller nedräkning i dagar. */}
-      <label
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          gap: 10,
-          padding: "10px 12px",
-          borderRadius: 6,
-          border: `1px solid ${dagsberoende ? "#2F6B47" : "#DDD2BD"}`,
-          background: dagsberoende ? "#F0F5F2" : "#F9F4EA",
-          cursor: "pointer",
-        }}
-      >
-        <input
-          type="checkbox"
-          checked={dagsberoende}
-          onChange={(e) => setDagsberoende(e.target.checked)}
-          style={{ ...S.checkbox, marginTop: 2 }}
-        />
-        <span>
-          <span style={{ fontWeight: 600, fontSize: 13.5, color: "#86641F" }}>
-            Dagsberoende — räkna dagar till nästa kontroll
-          </span>
-          <span style={{ display: "block", fontSize: 12, color: "#5D564B", marginTop: 2 }}>
-            Bocka i för t.ex. årliga besiktningar där du vill se hur många dagar som är
-            kvar innan nästa kontroll måste göras. Lämna tom för vanlig avprickning per
-            vecka/månad/kvartal/år.
-          </span>
-        </span>
-      </label>
-
-      <div style={S.formRow} className="fk-form-row">
-        {dagsberoende ? (
-          <label style={S.label}>
-            Antal dagar mellan kontroller
-            <input
-              className="fk-input"
-              type="number"
-              min="1"
-              style={S.input}
-              value={dagintervall}
-              onChange={(e) => setDagintervall(e.target.value)}
-              placeholder="t.ex. 365"
-            />
-            <span style={{ fontSize: 11.5, color: "#756B5B", marginTop: 4 }}>
-              365 = varje år · 180 = halvår · 90 = kvartal · 30 = månad
-            </span>
-          </label>
-        ) : (
-          <label style={S.label}>
-            Intervall
-            <select className="fk-input" style={S.input} value={interval} onChange={(e) => setInterval(e.target.value)}>
-              {CHECKLIST_INTERVALS.map((iv) => (
-                <option key={iv} value={iv}>{INTERVAL_NAMES[iv]}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div />
-      </div>
+      <NarValj value={nar} onChange={setNar} />
       <label style={S.label}>
         Punkter (en per rad)
         <textarea
@@ -7206,34 +7256,6 @@ function gridIntervalFor(dagintervall) {
   if (d >= 45) return "kvartal";
   if (d >= 12) return "månad";
   return "vecka";
-}
-
-// Flytta ett datum k perioder framåt (eller bakåt med negativt k).
-function shiftPeriod(date, interval, k) {
-  const d = new Date(date);
-  if (interval === "år") d.setFullYear(d.getFullYear() + k);
-  else if (interval === "kvartal") d.setMonth(d.getMonth() + k * 3);
-  else if (interval === "månad") d.setMonth(d.getMonth() + k);
-  else d.setDate(d.getDate() + k * 7);
-  return d;
-}
-
-// Rutnät för en dagsberoende checklista: historiken bakåt + innevarande +
-// kommande period(er) fram till nästa förfallodatum, så det syns vad som är
-// gjort och vad som ligger framför.
-function dayGridPeriods(interval, nextDueISO) {
-  const base = recentPeriods(interval, periodCount(interval));
-  const now = new Date();
-  let fwd = 1;
-  if (nextDueISO) {
-    const ndk = periodKey(nextDueISO, interval);
-    for (let k = 1; k <= 4; k++) {
-      if (periodKey(shiftPeriod(now, interval, k), interval) === ndk) { fwd = k; break; }
-    }
-  }
-  const out = [...base];
-  for (let k = 1; k <= fwd; k++) out.push(periodKey(shiftPeriod(now, interval, k), interval));
-  return out;
 }
 
 /* Graddagar-redigering: gemensam serie för alla föreningar, med möjlighet att

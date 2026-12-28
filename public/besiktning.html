@@ -1044,7 +1044,8 @@ const Lagring = (() => {
         const nu = await get("docs", rad.id); if (!nu || nu.raderad || nu.data.n2 !== "vantar") continue;
         const d = nu.data;
         if (r.error) { d.n2 = "fel"; d.n2fel = r.error.message; }
-        else { d.n2 = "klar"; d.n2fel = ""; d.order_id = r.data.order_id; d.order_nr = r.data.orderNumber; d.tid.registrerad = +r.data.timmar || 0; }
+        else { d.n2 = "klar"; d.n2fel = ""; d.order_id = r.data.order_id; d.order_nr = r.data.orderNumber; d.tid.registrerad = +r.data.timmar || 0; d.tid.prisreg = +r.data.pris || 0;
+          if (+d.tid.pris > 0 && r.data.pris === undefined) { d.n2 = "fel"; d.n2fel = "Ordern finns, men priset kom inte med. Databasen behöver uppdateras för fasta priser."; } }
         d.andrad++; await put("docs", { ...nu, data: d, osparad: true }); igen = true; vidAndring(d);
       }
       for (const b of (await alla("docs")).filter(d => d.id.startsWith("bort-"))) {
@@ -1125,6 +1126,22 @@ const Lagring = (() => {
       for (const f of fotonI(b)) await bort("foto", f.id);
       if (KONFIG.prov) return bort("docs", b.id);
       await put("docs", { id: b.id, data: JSON.parse(JSON.stringify(b)), raderad: true, osparad: true }); skickaUpp();
+    },
+    // adresserna som går att skicka från; tom lista om de inte kan hämtas, och då används den första
+    async avsandare() {
+      if (KONFIG.prov) return ["anna@example.com", "info@example.com"];
+      if (!navigator.onLine) return [];
+      const { data } = await sb.functions.invoke("send-invoice-email", { body: { lista: true } });
+      return data?.adresser || [];
+    },
+    // svarar med en feltext, eller ingenting när mejlet är skickat
+    async skickaMejl({ pdf, ...mejl }) {
+      if (KONFIG.prov) return;
+      if (!navigator.onLine) return "Du har ingen täckning just nu. Försök igen när du är uppkopplad.";
+      if (pdf) mejl.pdfBase64 = await new Promise((ok, nej) => { const l = new FileReader(); l.onload = () => ok(l.result.split(",")[1]); l.onerror = () => nej(l.error); l.readAsDataURL(pdf); });
+      const { data, error } = await sb.functions.invoke("send-invoice-email", { body: mejl });
+      if (error?.context?.status === 401) return "Du behöver logga in igen innan du kan skicka mejl.";
+      if (error || !data?.ok) { if (error) console.error("mejl", error); return data?.error || "Appen fick inget svar från mejlfunktionen. Titta i din inkorg om kopian har kommit innan du försöker igen."; }
     },
     async sparaFoto(id, blob) { await put("foto", { id, blob }); },
     async taBortFoto(bid, f) {
@@ -1446,7 +1463,7 @@ const ritaLista = async () => {
   $("#ny").onclick = async e => {
     e.currentTarget.disabled = true;
     const ar = String(new Date().getFullYear()), max = Math.max(0, ...alla.map(b => +(b.u.nr || "").match(new RegExp(`^${ar}-(\\d+)$`))?.[1] || 0));
-    bes = { id: nytt(), typ: "avflyttning", mall: 3, rum: nyaRum("avflyttning"), status: "pagar", skapad: Date.now(), andrad: 0, u: { nr: `${ar}-${String(max + 1).padStart(3, "0")}`, datum: idag(), kontrollant: alla[0]?.u.kontrollant || "N2 Fastighetsservice och Förvaltning AB" }, punkter: {}, omraden: {}, sign: {}, tid: { timmar: "" }, order_id: "", pris: "TEK" };
+    bes = { id: nytt(), typ: "avflyttning", mall: 3, rum: nyaRum("avflyttning"), status: "pagar", skapad: Date.now(), andrad: 0, u: { nr: `${ar}-${String(max + 1).padStart(3, "0")}`, datum: idag(), kontrollant: alla[0]?.u.kontrollant || "N2 Fastighetsservice och Förvaltning AB" }, punkter: {}, omraden: {}, sign: {}, tid: { pris: "" }, order_id: "", pris: "TEK" };
     // sparas först när något fylls i, så ett feltryck på Ny lämnar inget efter sig
     location.hash = `b-${bes.id}-uppgifter`;
   };
@@ -1468,7 +1485,7 @@ const infoText = (id, text) => `<p class="info" id="info-${id}"${infoOppna.has(i
 const medInfo = (id, namn, text, kontroll) => `<div class="f"><div class="fnamn"><label for="${id}">${esc(namn)}</label>${text ? infoKnapp(id, namn) : ""}</div>${text ? infoText(id, text) : ""}${kontroll}</div>`;
 const faltHtml = f => medInfo("f-" + f.id, f.namn, f.info, f.val ? `<select id="f-${f.id}" data-u="${f.id}"${av()}>${val(f.val, bes.u[f.id])}</select>` : `<input id="f-${f.id}" data-u="${f.id}" type="${f.typ || "text"}"${f.typ === "number" ? ' inputmode="numeric" min="0" max="99" step="1"' : ""} value="${esc(bes.u[f.id])}" autocomplete="off"${av()}>`);
 
-// samma val finns under Uppgifter och under Order och tid, så att ordern hamnar på rätt föreningskort
+// samma val finns under Uppgifter och under Order och pris, så att ordern hamnar på rätt föreningskort
 const valjForening = async e => {
   const v = e.target.value, f = Lagring.underlag.foreningar.find(x => x.id === v), b = bes;
   b.u.egen = v === "annan"; b.u.forening = f ? f.namn : ""; b.u.property_id = f ? f.id : ""; b.order_id = "";
@@ -1637,18 +1654,19 @@ const signHtml = (k, n) => { const s = bes.sign[k]; return `<div data-sign="${k}
 const orderNr = () => Lagring.underlag.ordrar.find(o => o.id === bes.order_id)?.nr ?? bes.order_nr ?? "";
 const orderHtml = () => {
   const oo = Lagring.underlag.ordrar.filter(o => o.property_id === bes.u.property_id || o.id === bes.order_id), okand = bes.order_id && !oo.some(o => o.id === bes.order_id);
-  return medInfo("f-order", "Order i N2-appen", "Låt det stå på Skapa ny order om du inte redan har lagt upp en. Ordern skapas när du klarmarkerar tillsynen, och timmarna läggs på den.",
+  return medInfo("f-order", "Order i N2-appen", "Låt det stå på Skapa ny order om du inte redan har lagt upp en. Ordern skapas när du klarmarkerar tillsynen, och det fasta priset läggs på den.",
     `<select id="f-order" data-r="order_id"${av()}><option value="">Skapa ny order vid klarmarkering</option>${okand ? `<option value="${esc(bes.order_id)}" selected>#${esc(bes.order_nr ?? "")} Överlåtelsetillsyn</option>` : ""}${oo.map(o => `<option value="${esc(o.id)}"${o.id === bes.order_id ? " selected" : ""}>#${esc(o.nr)} ${esc(o.titel)}</option>`).join("")}</select>`);
 };
 const kopplad = () => Lagring.underlag.foreningar.find(f => f.id === bes.u.property_id);
 const orderPlats = () => kopplad() ? `<p>Ordern läggs på föreningskortet för <b>${esc(kopplad().namn)}</b> i N2-appen.</p>` :
   `<p class="saknas">${bes.u.forening ? `${esc(bes.u.forening)} är inte vald från N2-appens lista, så ingen order skapas. Välj föreningen här ovanför om den finns i N2-appen.` : "Välj förening här ovanför, så hamnar ordern på rätt föreningskort."}</p>`;
-const orderLage = () => !last() ? "" : bes.n2 === "vantar" ? "Skickas till N2-appen så snart det finns täckning." : bes.n2 === "fel" ? bes.n2fel : bes.n2 === "klar" ? `Order #${orderNr()}${bes.tid.registrerad ? ` med ${tal(bes.tid.registrerad)} tim` : ", inga timmar"}${KONFIG.prov ? " (exempel, inget skickas från provversionen)" : ""}` : "";
-const timmarOk = () => { const t = +(bes.tid.timmar || 0), ok = t >= 0 && t <= 24; if (!ok) toast("Timmarna behöver vara mellan 0 och 24."); return ok; };
+const orderLage = () => !last() ? "" : bes.n2 === "vantar" ? "Skickas till N2-appen så snart det finns täckning." : bes.n2 === "fel" ? bes.n2fel : bes.n2 === "klar" ? `Order #${orderNr()}${bes.tid.prisreg ? `, fast pris ${kr(bes.tid.prisreg)} exkl. moms` : bes.tid.registrerad ? ` med ${tal(bes.tid.registrerad)} tim` : ", inget pris"}${KONFIG.prov ? " (exempel, inget skickas från provversionen)" : ""}` : "";
+const kr = n => (+n).toLocaleString("sv-SE", { maximumFractionDigits: 2 }) + " kr";
+const prisOk = () => { const t = +(bes.tid.pris || 0), ok = t >= 0 && t <= 1000000; if (!ok) toast("Priset behöver vara mellan 0 och 1 000 000 kr."); else bes.tid.pris ??= ""; return ok; };
 const provOrder = () => {
   if (!bes.order_id && !bes.u.property_id) { bes.n2 = "fel"; bes.n2fel = "Föreningen finns inte i N2-appen, så ingen order skapades"; return; }
   if (!bes.order_id) { bes.order_id = "bes-" + bes.id; bes.order_nr = 103; }
-  bes.n2 = "klar"; bes.tid.registrerad = +bes.tid.timmar || 0;
+  bes.n2 = "klar"; bes.tid.registrerad = 0; bes.tid.prisreg = +bes.tid.pris || 0;
 };
 // visar om det som minst ska ingå är kontrollerat, inte bara ifyllt
 const minimumHtml = () => {
@@ -1669,10 +1687,9 @@ const ritaAvsluta = async () => {
     <div class="falt">${r.akut || bes.underrattad ? `<label class="f hel">Akut risk: när och hur är beställaren underrättad?<input data-r="underrattad" value="${esc(bes.underrattad)}" placeholder="T.ex. ringde ordföranden 27 december kl. 14"${av()}></label>` : ""}<label class="f hel">Sammanfattning och uppföljning<textarea data-r="sammanfattning" rows="4"${av()}>${esc(bes.sammanfattning)}</textarea></label>
       ${medInfo("f-efter", "Efterkontroll behövs?", "Välj Ja om någon behöver komma tillbaka och kontrollera att en anmärkning är åtgärdad, helst före tillträdet.", `<select id="f-efter" data-r="efterkontroll"${av()}>${val(EFTERKONTROLL, bes.efterkontroll)}</select>`)}</div>
     <div class="ruta"><h2>Signering</h2><div class="sign">${signHtml("kontrollant", "Teknisk förvaltare")}</div></div>
-    <div class="ruta"><h2>Order och tid</h2><p class="dampad" style="margin-top:12px">Bara för er på N2. Kommer inte med i protokollet.</p><div class="falt">${foreningHtml()}${orderHtml()}<div class="hel">${orderPlats()}</div>
-      <label class="f">Timmar att fakturera<input type="number" inputmode="decimal" step="0.25" min="0" max="24" data-t="timmar" value="${esc(bes.tid.timmar)}"></label>
-      ${bes.order_id ? "" : medInfo("f-pris", "Timpris", "Vilket av föreningens timpriser i N2-appen som ska gälla för den nya ordern.", `<select id="f-pris" data-r="pris"${av()}><option value="TEK"${bes.pris !== "FA" ? " selected" : ""}>TEK</option><option value="FA"${bes.pris === "FA" ? " selected" : ""}>FA</option></select>`)}</div>
-      <div class="rad">${last() ? `<button class="btn" id="tidknapp">${bes.order_id ? "Uppdatera tiden på ordern" : "Försök skapa ordern igen"}</button>` : ""}<span class="dampad">${esc(orderLage())}</span></div></div>
+    <div class="ruta"><h2>Order och pris</h2><p class="dampad" style="margin-top:12px">Bara för er på N2. Kommer inte med i protokollet.</p><div class="falt">${foreningHtml()}${orderHtml()}<div class="hel">${orderPlats()}</div>
+      <label class="f">Fast pris exkl. moms (kr)<input type="number" inputmode="decimal" step="any" min="0" max="1000000" data-t="pris" value="${esc(bes.tid.pris ?? "")}"></label>${bes.tid.pris === undefined && +bes.tid.timmar ? `<p class="dampad hel">Tidigare ifyllt: ${tal(bes.tid.timmar)} tim. Fyller du i ett fast pris ersätter det timmarna på ordern.</p>` : ""}</div>
+      <div class="rad">${last() ? `<button class="btn" id="tidknapp">${bes.order_id ? "Uppdatera priset på ordern" : "Försök skapa ordern igen"}</button>` : ""}<span class="dampad">${esc(orderLage())}</span></div></div>
     <div class="ruta"><h2>Protokoll</h2><p style="margin-top:14px">PDF:en innehåller uppgifterna, alla kontrollpunkter, underskriften och ${allaFoton(bes).length} foton i en bildbilaga.</p>
       <div class="rad"><button class="btn guld" id="pdf">Ladda ner PDF</button><button class="btn" id="mejlSaljare">Mejla till säljaren</button><button class="btn" id="mejl">Mejla till föreningen</button>${last() ? `<button class="btn" id="oppna">Öppna för ändring</button>` : `<button class="btn" id="klar">Markera som klar</button>`}</div>
       <p class="dampad" style="margin-top:18px">${esc(mall().kvittens)}</p>
@@ -1684,14 +1701,14 @@ const ritaAvsluta = async () => {
   $("#mejl").onclick = () => mejla(false);
   $("#mejlSaljare").onclick = () => mejla(true);
   const skicka = async () => { bes.n2 = "vantar"; bes.n2fel = ""; if (KONFIG.prov) provOrder(); await spara(true); };
-  if ($("#tidknapp")) $("#tidknapp").onclick = async () => { if (!timmarOk()) return; await skicka(); visa(false); };
+  if ($("#tidknapp")) $("#tidknapp").onclick = async () => { if (!prisOk()) return; await skicka(); visa(false); };
   const avsluta = async () => { bes.status = "klar"; bes.u.upprattat ||= idag(); await skicka(); visa(); toast("Tillsynen är klar och låst."); };
   if ($("#klar")) $("#klar").onclick = () => {
-    if (!bes.u.forening?.trim()) { $("#forening").scrollIntoView({ block: "center" }); toast("Välj förening under Order och tid, så hamnar ordern rätt."); return; }
+    if (!bes.u.forening?.trim()) { $("#forening").scrollIntoView({ block: "center" }); toast("Välj förening under Order och pris, så hamnar ordern rätt."); return; }
     const luckor = mall().omraden.flatMap(kvarI).length;
     if (luckor) { toast(`${luckor} ${luckor === 1 ? "punkt" : "punkter"} saknar status eller beskrivning. Se listan Kvar att fylla i.`); $(".saknas")?.scrollIntoView({ block: "center" }); return; }
-    if (!timmarOk()) return;
-    const t = +bes.tid.timmar, tid = t ? `${tal(t)} tim läggs på den.` : "Inga timmar är ifyllda.", finns = kopplad();
+    if (!prisOk()) return;
+    const t = +bes.tid.pris, tid = t ? `Fast pris ${kr(t)} exkl. moms läggs på den.` : "Inget pris är ifyllt.", finns = kopplad();
     const o = bes.order_id ? `Order #${orderNr()} används. ${tid}` : finns ? `En ny order skapas i N2-appen för ${bes.u.forening}. ${tid}` : "Ingen order skapas, eftersom föreningen inte finns i N2-appen.";
     fraga("Markera som klar?", (b.length ? `${b.length} ${b.length === 1 ? "sak är" : "saker är"} inte ifyllda och syns som luckor i protokollet. ` : "") + o, "Markera som klar", avsluta);
   };
@@ -1795,22 +1812,60 @@ const mejla = (saljare, underlag) => {
   // telefonen kan lämna över PDF:en direkt till mejlappen; på datorn laddas den ner och bifogas för hand
   const prov = new File([""], "a.pdf", { type: "application/pdf" }), dela = !underlag && !KONFIG.prov && matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [prov] }), pdf = underlag ? null : skapaPdf();
   pdf?.catch(() => {});
-  dlg.innerHTML = `<h3>${underlag ? "Boka tid och be om underlag" : saljare ? "Mejla till säljaren" : "Mejla till föreningen"}</h3><p class="dampad">${underlag ? "Välj en tid, så skrivs den in i mejlet. Ändra texten om du vill och öppna den sedan i din mejl. Inget skickas förrän du själv trycker på skicka där." : dela ? "Välj din mejlapp i nästa steg, så följer texten och PDF:en med. Adressen skriver du in där." : "Ladda ner PDF:en och bifoga den i mejlet."}</p>${last() || underlag ? "" : `<p class="saknas">Tillsynen är inte markerad som klar än, så protokollet kan fortfarande ändras.</p>`}
-    <label class="f">Till<input id="m-till" type="email" value="${esc(saljare ? bes.u.saljarMejl : bes.skickatTill)}" autocomplete="off"></label>${underlag ? `<div class="falt tidval"><label class="f">Dag<input id="m-dag" type="date" min="${idag()}"></label><label class="f">Klockslag<input id="m-kl" type="time"></label></div><p class="saknas" id="m-fel" role="alert" hidden>Välj en dag först, eller skriv tiden i texten.</p>` : ""}<label class="f">Ämne<input id="m-amne" value="${esc(amne)}"></label><label class="f">Text<textarea id="m-text" rows="9">${esc(text)}</textarea></label>
-    <div class="rad">${dela ? `<button class="btn guld" id="m-dela" disabled>Skapar PDF…</button>` : underlag ? `<a class="btn guld" id="m-oppna" target="_blank">Öppna mejl</a>` : `<button class="btn guld" id="m-pdf">1. Ladda ner PDF</button><a class="btn" id="m-oppna" target="_blank">2. Öppna mejl</a>`}<button class="btn liten" id="m-kopiera">Kopiera texten</button><button class="btn liten" data-stang>Stäng</button></div>`;
+  const b = bes, sort = underlag ? "underlag" : saljare ? "saljare" : "forening", forra = (bes.mejl || []).filter(m => m.sort === sort).at(-1);
+  dlg.innerHTML = `<h3>${underlag ? "Boka tid och be om underlag" : saljare ? "Mejla till säljaren" : "Mejla till föreningen"}</h3><p class="dampad">${underlag ? "Välj en tid, så skrivs den in i mejlet. Ändra texten om du vill." : "Protokollet bifogas automatiskt. Ändra texten om du vill."} Inget skickas förrän du trycker på Skicka mejlet.</p>${last() || underlag ? "" : `<p class="saknas">Tillsynen är inte markerad som klar än, så protokollet kan fortfarande ändras.</p>`}${forra ? `<p class="saknas">Redan skickat ${esc(forra.tid)} till ${esc(forra.till)}.</p>` : ""}
+    <label class="f" id="m-franrad" hidden>Från<select id="m-fran"></select></label>
+    <label class="f">Till<input id="m-till" type="email" value="${esc(saljare ? bes.u.saljarMejl : bes.skickatTill || kopplad()?.mejl || "")}" autocomplete="off"></label>${underlag ? `<div class="falt tidval"><label class="f">Dag<input id="m-dag" type="date" min="${idag()}"></label><label class="f">Klockslag<input id="m-kl" type="time"></label></div>` : ""}<label class="f">Ämne<input id="m-amne" value="${esc(amne)}"></label><label class="f">Text<textarea id="m-text" rows="9">${esc(text)}</textarea></label>${underlag ? "" : `<p class="dampad" id="m-bilaga" role="status">Skapar PDF…</p>`}
+    <p class="saknas" id="m-fel" role="alert" hidden></p>
+    <div class="rad"><button class="btn guld" id="m-skicka"${underlag ? "" : " disabled"}>Skicka mejlet</button><button class="btn" data-stang>Stäng</button></div>
+    <details class="uppf"><summary>Skicka på annat sätt</summary><p class="dampad">${underlag ? "Öppna mejlet i ditt eget mejlprogram, eller kopiera texten till webbmejlen." : dela ? "Välj din mejlapp, så följer texten och PDF:en med. Adressen skriver du in där." : "Ladda ner PDF:en och bifoga den själv."}</p>
+    <div class="rad">${dela ? `<button class="btn" id="m-dela" disabled>Välj mejlapp</button>` : `${underlag ? "" : `<button class="btn" id="m-pdf">Ladda ner PDF</button>`}<a class="btn" id="m-oppna" target="_blank">Öppna mejl</a>`}<button class="btn liten" id="m-kopiera">Kopiera texten</button></div></details>`;
+  const visaFel = t => { const f = $("#m-fel"); f.textContent = t; f.hidden = !t; if (t) f.scrollIntoView({ block: "nearest" }); };
+  // senast valda adress ligger kvar på enheten
+  Lagring.avsandare().then(l => {
+    const f = $("#m-fran"); if (!f || !l.length || bes !== b || f !== franrad) return;
+    let forut; try { forut = localStorage.getItem("n2-mejl-fran"); } catch (e) {}
+    f.innerHTML = l.map(a => `<option${a === forut ? " selected" : ""}>${esc(a)}</option>`).join(""); $("#m-franrad").hidden = false;
+  }).catch(e => console.error("avsändare", e));
+  const franrad = $("#m-fran");
+  const tidSaknas = () => { if (!underlag || !$("#m-text").value.includes(INGENTID)) return false; visaFel("Välj en dag först, eller skriv tiden i texten."); $("#m-dag").focus(); return true; };
   const lank = () => { const a = $("#m-oppna"); if (a) a.href = `mailto:${encodeURIComponent($("#m-till").value).replace(/%40/g, "@")}?subject=${encodeURIComponent($("#m-amne").value)}&body=${encodeURIComponent($("#m-text").value.replace(/\n/g, "\r\n"))}`; };
   if (saljare) $("#m-till").addEventListener("change", e => { bes.u.saljarMejl = e.target.value.trim(); spara(); const f = $("#f-saljarMejl"); if (f) f.value = bes.u.saljarMejl; });
-  if (underlag) for (const f of ["#m-dag", "#m-kl"]) $(f).addEventListener("input", () => { const t = $("#m-text"); $("#m-fel").hidden = true; t.value = t.value.replace(TIDRAD, tidrad($("#m-dag").value, $("#m-kl").value)); });
-  if (underlag) $("#m-oppna").addEventListener("click", e => { if ($("#m-text").value.includes(INGENTID)) { e.preventDefault(); $("#m-fel").hidden = false; $("#m-dag").focus(); } else sattSteg("begard"); });
-  // först när båda mejlen med det klara protokollet är öppnade räknas det som skickat
+  if (underlag) for (const f of ["#m-dag", "#m-kl"]) $(f).addEventListener("input", () => { const t = $("#m-text"); visaFel(""); t.value = t.value.replace(TIDRAD, tidrad($("#m-dag").value, $("#m-kl").value)); });
+  if (underlag) $("#m-oppna").addEventListener("click", e => { if (tidSaknas()) e.preventDefault(); else sattSteg("begard"); });
+  // först när båda mejlen med det klara protokollet är skickade, eller öppnade i mejlprogrammet, räknas det som skickat
   else { const oppnat = () => { if (!last()) return; const m = bes.steg ??= {}; m[saljare ? "tillSaljare" : "tillForening"] = true; if (m.tillSaljare && m.tillForening) sattSteg("skickat"); else spara(); }; $("#m-oppna")?.addEventListener("click", oppnat); dlg.oppnat = oppnat; }
   lank(); dlg.querySelectorAll("input,textarea").forEach(e => e.addEventListener("input", lank));
   if (dela) pdf.then(({ blob }) => {
     const k = $("#m-dela"), fil = new File([blob], filnamn(), { type: "application/pdf" }); if (!k) return;
-    k.disabled = false; k.textContent = "Välj mejlapp";
+    k.disabled = false;
     k.onclick = async () => { try { await navigator.share({ files: [fil], title: $("#m-amne").value, text: $("#m-text").value }); dlg.oppnat?.(); } catch (e) { if (e.name !== "AbortError") toast("Det gick inte att dela. Använd Ladda ner PDF i stället."); } };
-  }, () => toast("PDF:en kunde inte skapas. Försök igen."));
-  else if (pdf) $("#m-pdf").onclick = e => laddaNer(e.currentTarget, pdf);
+  }, () => {});
+  pdf?.then(({ blob, misslyckade }) => {
+    if (!$("#m-bilaga")) return;
+    $("#m-bilaga").textContent = `Bifogas: ${filnamn()} (${tal(Math.max(.1, Math.round(blob.size / 1e5) / 10))} MB)`; $("#m-skicka").disabled = false;
+    if (misslyckade) visaFel(`${misslyckade} foton kunde inte hämtas och saknas i PDF:en. Stäng och försök igen när du har täckning.`);
+  }, () => { if ($("#m-bilaga")) { $("#m-bilaga").hidden = true; visaFel("PDF:en kunde inte skapas. Stäng och försök igen."); } });
+  $("#m-skicka").onclick = async () => {
+    const till = $("#m-till").value.trim(), k = $("#m-skicka"), stang = $("[data-stang]", dlg); visaFel("");
+    if (!till || !$("#m-till").checkValidity()) { visaFel("Fyll i en mejladress som mottagare."); $("#m-till").focus(); return; }
+    if (tidSaknas()) return;
+    // dialogen hålls öppen tills svaret har kommit, så att samma mejl inte skickas två gånger
+    k.disabled = stang.disabled = true; k.textContent = "Skickar…"; dlg.oncancel = e => e.preventDefault();
+    let fel; try { fel = await Lagring.skickaMejl({ from: $("#m-fran").value || undefined, to: till, subject: $("#m-amne").value, text: $("#m-text").value, filename: pdf && filnamn(), pdf: pdf && (await pdf).blob }); }
+    catch (e) { console.error(e); fel = "Mejlet kunde inte skickas. Försök igen."; }
+    dlg.oncancel = null; k.disabled = stang.disabled = false; k.textContent = "Skicka mejlet";
+    if (fel) return visaFel(fel);
+    if ($("#m-fran").value) try { localStorage.setItem("n2-mejl-fran", $("#m-fran").value); } catch (e) {}
+    if (bes === b) {
+      (bes.mejl ??= []).push({ sort, till, tid: new Date().toLocaleString("sv-SE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) });
+      if (saljare) { bes.u.saljarMejl = till; const f = $("#f-saljarMejl"); if (f) f.value = till; }
+      else { bes.skickatTill = till; const f = $("[data-r=skickatTill]"); if (f) f.value = till; }
+      if (underlag) sattSteg("begard"); else { spara(); dlg.oppnat(); }
+    }
+    dlg.close(); toast(KONFIG.prov ? "Det här är provversionen, så inget mejl skickades." : `Mejlet är skickat till ${till}.`);
+  };
+  if (!dela && pdf) $("#m-pdf").onclick = e => laddaNer(e.currentTarget, pdf);
   $("#m-kopiera").onclick = async e => { try { await navigator.clipboard.writeText($("#m-text").value); e.target.textContent = "Kopierat"; } catch (_) { $("#m-text").select(); } };
   dlg.showModal();
 };
@@ -1919,7 +1974,7 @@ const boot = async d => {
     // ordern skapades: ta över numret utan att störa det som skrivs just nu
     if (egen && bes?.id === egen.id) {
       for (const k of ["n2", "n2fel", "order_id", "order_nr"]) bes[k] = egen[k];
-      bes.tid.registrerad = egen.tid.registrerad; bes.andrad = Math.max(bes.andrad, egen.andrad); if (!dlg.open && !sparTimer && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) visa(false); return;
+      bes.tid.registrerad = egen.tid.registrerad; bes.tid.prisreg = egen.tid.prisreg; bes.andrad = Math.max(bes.andrad, egen.andrad); if (!dlg.open && !sparTimer && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) visa(false); return;
     }
     if (!bes) { if (!/^#(b-|metod)/.test(location.hash) && document.activeElement?.id !== "sok") visa(false); else if (!visade) visa(false); return; }
     if (sparTimer || dlg.open || vy.contains(document.activeElement)) return;

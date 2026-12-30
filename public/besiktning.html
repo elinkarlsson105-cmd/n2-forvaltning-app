@@ -699,7 +699,8 @@ const MALLAR = {
       "Överlåtelsetillsynen utförs på uppdrag av bostadsrättsföreningen. Den avser i första hand föreningens ansvarsområden samt synliga förhållanden som kan medföra skada på fastigheten eller risk för personer och egendom.",
       "Kontrollen är okulär och omfattar synliga och åtkomliga delar samt de kompletterande kontroller som framgår av protokollet. Protokollet redovisar de iakttagelser som gjorts vid tillsynstillfället.",
       "Tillsynen är inte en fullständig teknisk besiktning. Den omfattar inte dolda konstruktioner, installationers fullständiga funktion eller verifiering av att utförda arbeten uppfyller samtliga myndighets- och branschkrav. Vid behov av fördjupad teknisk bedömning rekommenderas separat specialistutredning. Tillsynen ersätter inte köparens egen undersökning av bostadsrätten.",
-      "Eventuell fuktindikering redovisas vid den punkt den gäller och ersätter inte en fuktutredning. Angivet ansvar är preliminärt och bedöms enligt lag, stadgar och omständigheter. Protokollet avgör inte vem som ska betala.",
+      "Eventuell fuktindikering redovisas vid den punkt den gäller och ersätter inte en fuktutredning.",
+      "Tillsynen syftar till att identifiera och dokumentera avvikelser inom angivna kontrollområden. Utredning av skadeorsak, framtagande av åtgärdsförslag, kostnadsbedömning och fastställande av underhållsansvar ingår inte i uppdraget, om inte annat särskilt avtalats. Föreningen ansvarar för den fortsatta hanteringen.",
     ],
     // det som en överlåtelsetillsyn minst ska täcka
     minimum: [
@@ -714,11 +715,16 @@ const MALLAR = {
     ],
     tillvalspunkter: { "62": "forrad", "63": "nycklar" }, // visas bara när tillvalet är beställt
     nivaer: [
-      ["Nivå 1. Okulär överlåtelsetillsyn", "Standard och ingår alltid. Synliga installationer, synliga skador och läckagerisker, förändringar mot tillgänglig planritning, direkt relevanta tillstånd, dokumentation och foton samt rekommendation om fortsatt utredning. Att öppna ett fönster eller stänga en dörr hör hit."],
+      ["Nivå 1. Okulär överlåtelsetillsyn", "Standard och ingår alltid. Synliga installationer, synliga skador och läckagerisker, förändringar mot tillgänglig planritning, direkt relevanta tillstånd, dokumentation och foton. Orsak, åtgärdsförslag, kostnad och ansvar ingår inte. Att öppna ett fönster eller stänga en dörr hör hit."],
       ["Nivå 2. Kompletterande kontroller", "Beställs separat och väljs under Uppgifter: fuktindikering, enkel funktionskontroll (till exempel att spola i kranar och starta köksfläkten), fördjupad dokumentationskontroll, förråd, nycklar och efterkontroll. Kräver rätt kunskap och utrustning."],
       ["Nivå 3. Teknisk specialistutredning", "Görs av specialist på separat uppdrag: bärighet, fuktutredning, elbesiktning, ventilationsmätning, OVK och bedömning av tätskikt."],
     ],
     formuleringar: [
+      ["Byt golvbrunn", "Synlig korrosion i golvbrunn"],
+      ["Installera kolfilterfläkt", "Motordriven köksfläkt ansluten till frånluftskanal"],
+      ["Byt våtrumsmatta", "Spricka i våtrumsmattans svetsfog"],
+      ["Byt radiatorventil", "Spår av läckage vid röranslutning"],
+      ["Byt infästningar", "Glapp i balkongräckets infästning"],
       ["Elinstallation godkänd", "Ingen synlig avvikelse noterad"],
       ["Badrum fuktsäkert", "Inga synliga tecken på fuktskada noterades"],
       ["Tätskikt godkänt", "Tätskiktets funktion har inte bedömts"],
@@ -731,9 +737,9 @@ const MALLAR = {
     steg: [
       ["1. Förbered", "Bekräfta beställare, uppdrag, beställda tillval, tillträde, lägenhet och eventuella särskilda instruktioner. Läs föreningens stadgar, relevant OVK-protokoll, tidigare anmärkningar och tillgängliga ombyggnadstillstånd."],
       ["2. Kontrollera", "Berätta på plats vad uppdraget omfattar. Välj först under Uppgifter vilka rum som finns. Gör klart ett rum innan du går vidare till nästa, och titta på det som är åtkomligt. Ta det som gäller hela lägenheten sist."],
-      ["3. Dokumentera", "Ange en status för varje punkt. Vid avvikelse skriver du exakt plats, vad du ser, förslag på åtgärd och tar foto. Skriv även varför en punkt inte kunde kontrolleras. Beskriv inte en misstanke som ett bekräftat fel."],
-      ["4. Följ upp", "Vid allvarlig eller omedelbar risk: avbryt en osäker kontroll, underrätta styrelsen och kontakta rätt specialist enligt föreningens rutin. Ring 112 vid omedelbar fara. Vid övriga avvikelser: föreslå åtgärd och låt styrelsen bedöma ansvar och tidsfrist."],
-      ["5. Avsluta", "Kontrollera sammanställningen, signera som teknisk förvaltare och markera tillsynen som klar. Mejla protokollet till säljaren och beställaren, notera när säljaren har bekräftat mottagandet och följ upp enligt styrelsens besked."],
+      ["3. Dokumentera", "Ange en status för varje punkt. Vid avvikelse skriver du exakt plats och vad du ser, och tar foto. Föreslå inte hur den ska åtgärdas. Skriv även varför en punkt inte kunde kontrolleras. Beskriv inte en misstanke som ett bekräftat fel."],
+      ["4. Följ upp", "Vid allvarlig eller omedelbar risk: avbryt en osäker kontroll, underrätta styrelsen och följ den rutin som är avtalad med föreningen. Ring 112 vid omedelbar fara. Övriga avvikelser dokumenteras i protokollet. Styrelsen avgör vad som ska göras."],
+      ["5. Avsluta", "Kontrollera sammanställningen, signera som teknisk förvaltare och markera tillsynen som klar. Mejla protokollet till säljaren och beställaren och notera när säljaren har bekräftat mottagandet. Utredning, åtgärdsförslag eller samordning görs bara om föreningen beställer det separat."],
     ],
     specialister: [
       ["Vatten och avlopp", "Dropp, rost, lösa rör, skadade slangar eller andra tecken på läckage bedöms av VVS-företag. Ett aktivt läckage är skyndsamt."],
@@ -748,11 +754,11 @@ const MALLAR = {
     fukt: [
       "Fuktindikering är ett tillval. Gör den bara när den ingår i uppdraget och du har rätt utrustning och dokumenterad kompetens. Följ tillverkarens instruktioner.",
       "Välj tillvalet under Uppgifter. Då finns fältet vid diskbänksskåpet i köket och vid tecken på fukt i badrummet. Det finns också i separat WC och tvättstuga. Skriv exakt plats, instrument, underlag och resultat med enhet eller skala. Har lägenheten flera våtrum dokumenterar du varje plats.",
-      "Resultatet påverkas av material, metall och annat. Det visar inte ensamt att en konstruktion är skadad eller skadefri och ersätter inte en fuktutredning. Vid avvikande resultat väljer du Anmärkning eller Akut risk och föreslår vidare utredning.",
+      "Resultatet påverkas av material, metall och annat. Det visar inte ensamt att en konstruktion är skadad eller skadefri och ersätter inte en fuktutredning. Vid avvikande resultat väljer du Anmärkning eller Akut risk och beskriver mätningen.",
     ],
     ansvarstext: [
-      "Vem som ansvarar kan inte avgöras enbart genom en visuell observation. Ange ansvaret som preliminärt utifrån lagen, föreningens egna stadgar och omständigheterna. Välj Utreds när det är oklart.",
-      "Underhållsansvar är inte samma sak som betalningsskyldighet eller skadeståndsansvar. Styrelsen prövar eventuella krav. Ange åtgärdsfrist först efter besked från beställaren. Datum, efterkontroll och åtgärdsstatus kan du fylla i även när tillsynen är klar.",
+      "Du ansvarar för att tillsynen utförs fackmässigt och att det du ser dokumenteras. Föreningen ansvarar för den fortsatta hanteringen.",
+      "Protokollet tar inte ställning till vem som har underhållsansvaret eller vem som ska betala. Styrelsen prövar det.",
       "Säljaren bekräftar genom att svara på mejlet att protokollet är mottaget, inte ansvar. Spara svaret. Svarar säljaren inte noterar du det under Avsluta och lämnar ändå protokollet till beställaren.",
       "Vid efterkontroll av el, tätskikt eller bärande delar räcker det inte att titta. Begär intyg från den som gjorde arbetet.",
       "Kontrollpunkterna är inte retroaktiva krav på nybyggnadsstandard.",
@@ -976,7 +982,7 @@ const MALLAR = {
 
 const STATUS = {
   ua: { kort: "Utan anmärkning", namn: "UA – utan synlig anmärkning", hjalp: "Inga synliga avvikelser vid den kontroll som faktiskt utförts." },
-  anm: { kort: "Anmärkning", namn: "Anmärkning", hjalp: "Synlig avvikelse eller risk som bör utredas eller åtgärdas." },
+  anm: { kort: "Anmärkning", namn: "Anmärkning", hjalp: "Synlig avvikelse eller risk som föreningen behöver ta ställning till." },
   akut: { kort: "Akut risk", namn: "Akut risk", hjalp: "Synlig omständighet som kan innebära omedelbar eller allvarlig risk. Underrätta beställaren skyndsamt, inte bara i protokollet." },
   ejk: { kort: "Ej kontrollerad", namn: "Ej kontrollerad", hjalp: "Kontroll kunde inte göras eller ingick inte i uppdraget. Ange orsak." },
   ejt: { kort: "Ej tillämplig", namn: "Ej tillämplig", hjalp: "Kontrollpunkten är inte relevant för lägenheten." },
@@ -1387,13 +1393,13 @@ const Pdf = (() => {
     text(11, "bold", r.akut ? FARG.akut : r.anm || r.iar ? FARG.anm : INK); d.text(ren(h.samlad(r)), M, y + 2); y += 8;
     Object.keys(ST).forEach((k, i) => { const x = M + i * W / Object.keys(ST).length; text(17, "bold", r[k] ? FARG[k] : DAMP); d.text(String(r[k]), x, y + 5); text(8, "normal", DAMP); d.text(ST[k].kort, x, y + 10); });
     y += 15;
-    text(9, "normal", DAMP); d.text(ren(`${r.alla} kontrollpunkter${r.saknas ? `, varav ${r.saknas} saknar status` : ""}.${h.ovr ? r.sakerhet ? ` Säkerhetsbrister: ${r.sakerhet}.` : " Inga säkerhetsbrister noterade." : ` Efterkontroll behövs: ${b.efterkontroll || "ej angivet"}.`}`), M, y + 2); y += 5;
+    text(9, "normal", DAMP); d.text(ren(`${r.alla} kontrollpunkter${r.saknas ? `, varav ${r.saknas} saknar status` : ""}.${h.ovr ? r.sakerhet ? ` Säkerhetsbrister: ${r.sakerhet}.` : " Inga säkerhetsbrister noterade." : b.efterkontroll ? ` Efterkontroll behövs: ${b.efterkontroll}.` : ""}`), M, y + 2); y += 5;
     const tillval = Object.keys(TILLVAL).filter(k => b.tillval?.[k]).map(k => TILLVAL[k]);
     if (h.ovr) stycke(`Årlig övergripande tillsyn genomförd ${b.u.datum || "(datum saknas)"} av ansvarig förvaltare${b.u.styrelse ? ` tillsammans med föreningens representant: ${b.u.styrelse}` : ". Föreningens representant är inte angiven"}.`, 9);
     else stycke(`Omfattning: okulär överlåtelsetillsyn. Beställda tillval: ${tillval.join(", ") || "inga"}.`, 9, DAMP);
     if (b.underrattad) stycke(`${h.ovr ? "Akut, styrelsen" : "Akut risk, beställaren"} underrättad: ${b.underrattad}`, 9);
     stycke(h.ovr ? "Akut: åtgärdas direkt. I år: åtgärdas inom ett år. Kan vänta: tas med i planeringen eller följs upp vid nästa tillsyn." : "Resultatet är en sammanställning av iakttagelserna och inte ett godkännande av lägenheten. Protokollet överlämnas till styrelsen för ställningstagande.", 9, DAMP);
-    if (b.sammanfattning) { rubrik("Sammanfattning och uppföljning"); stycke(b.sammanfattning, 10); }
+    if (b.sammanfattning) { rubrik(h.ovr ? "Sammanfattning och uppföljning" : "Sammanfattning"); stycke(b.sammanfattning, 10); }
 
     // foton numreras efter plats: 04-1 = punkt 04, första bilden
     const foton = h.allaFoton(b);
@@ -1406,7 +1412,7 @@ const Pdf = (() => {
       if (p.fukt) lagg("Fuktindikering: " + p.fukt + (p.fuktres ? ". " + p.fuktres : ""), 9, "normal", INK);
       if (!p.obs && (h.avvik(s) || s === "ejk")) lagg("Beskrivning saknas", 9, "normal", DAMP);
       if (p.sakerhet && h.avvik(s)) lagg("Säkerhetsbrist", 9, "bold", FARG.akut);
-      if (p.obs) lagg((s === "ejk" ? "Orsak: " : "Iakttagelse: ") + p.obs, 9, "normal", INK);
+      if (p.obs) lagg((s === "ejk" ? "Orsak: " : h.ovr ? "Iakttagelse: " : h.avvik(s) ? "Avvikelse: " : "Notering: ") + p.obs, 9, "normal", INK);
       if (p.atg) lagg("Föreslagen åtgärd: " + p.atg, 9, "normal", INK);
       const uppf = [p.senast && "Åtgärdas senast " + p.senast, p.efterk && "Efterkontroll: " + p.efterk, p.astatus && "Åtgärdsstatus: " + p.astatus, p.uppf].filter(Boolean).join(". ");
       if (uppf && h.avvik(s)) lagg(uppf, 8.5, "normal", DAMP);
@@ -1454,7 +1460,7 @@ const Pdf = (() => {
     y = Math.max(...slutY);
 
     // avgränsning och signaturer hålls ihop
-    rubrik("Omfattning och avgränsning", 45); mall.avgransning.forEach(t => { stycke(t, 8); y += 1; });
+    rubrik("Omfattning och avgränsning", 45); [...mall.avgransning, ...(!h.ovr && Object.values(b.punkter).some(p => p.ansv) ? ["Angivet ansvar är preliminärt. Protokollet avgör inte vem som ska betala."] : [])].forEach(t => { stycke(t, 8); y += 1; });
     if (b.invandning) { rubrik(h.ovr ? "Synpunkter från styrelsen" : "Kommentar eller invändning från säljaren"); stycke(b.invandning, 10); }
     rubrik("Signering", 62);
     const sy = y;
@@ -1711,7 +1717,6 @@ const arbetsgang = b => {
     { n: "Protokollet är underskrivet och markerat som klart", gor: "Skriv under och markera som klar", ok: b.status === "klar" && !!b.sign?.kontrollant, till: "avsluta" },
     { k: "skickat", n: "Protokollet är mejlat till säljaren och styrelsen", gor: "Mejla protokollet till säljaren och styrelsen", ok: m.skickat, till: "avsluta" },
     { n: "Säljarens svar är antecknat", gor: "Invänta och anteckna säljarens svar", ok: MOTTAGET.indexOf(b.mottaget) > 0, till: "avsluta" },
-    ...(fel ? [{ k: "foljt", n: `Styrelsen har beslutat om ${fel === 1 ? "anmärkningen" : "anmärkningarna"}`, gor: "Invänta styrelsens beslut om åtgärder", ok: m.foljt }] : []),
   ];
 };
 const stegHtml = () => {
@@ -1759,7 +1764,7 @@ const punktHtml = ([id, text, info, x]) => {
     <div class="val${ovr() ? " prio" : ""}" role="group" aria-label="Status för punkt ${x.nr}">${Object.entries(statusar()).map(([k, s]) => `<button data-p="${id}" data-s="${k}" aria-pressed="${p.s === k}"${av()}>${s.kort}</button>`).join("")}</div>
     ${fotonHtml(id, p.foton)}
     ${x.fukt && (bes.tillval?.fukt || p.fukt) ? fuktHtml(id, p) : ""}
-    ${oppen ? `<div class="falt">${falt("obs", p.s === "ejk" ? "Orsak till att punkten inte kontrollerades" : "Iakttagelse / plats", true)}${avvik ? falt("atg", "Föreslagen åtgärd", true) + (ovr() ? `<label class="hel sakerhet"><input type="checkbox" data-sakerhet="${id}"${p.sakerhet ? " checked" : ""}${av()}> Säkerhetsbrist</label>` : `${medInfo("ansv-" + id, "Preliminärt ansvar", "Din första bedömning av vem som ska åtgärda felet. Föreningens stadgar avgör. Är du osäker, välj Utreds.", `<select id="ansv-${id}" data-p="${id}" data-k="ansv"${av()}>${val(ANSVAR, p.ansv)}</select>`)}`) : ""}</div>${avvik ? uppfoljningHtml(id, p) : ""}` : last() ? "" : `<button class="lank" data-notera="${id}">Lägg till notering</button>`}</article>`;
+    ${oppen ? `<div class="falt">${falt("obs", p.s === "ejk" ? "Orsak till att punkten inte kontrollerades" : ovr() ? "Iakttagelse / plats" : avvik ? "Konstaterad avvikelse och plats" : "Notering", true)}${avvik ? (ovr() || p.atg ? falt("atg", "Föreslagen åtgärd", true) : "") + (ovr() ? `<label class="hel sakerhet"><input type="checkbox" data-sakerhet="${id}"${p.sakerhet ? " checked" : ""}${av()}> Säkerhetsbrist</label>` : !p.ansv ? "" : `${medInfo("ansv-" + id, "Preliminärt ansvar", "Din första bedömning av vem som ska åtgärda felet. Föreningens stadgar avgör. Är du osäker, välj Utreds.", `<select id="ansv-${id}" data-p="${id}" data-k="ansv"${av()}>${val(ANSVAR, p.ansv)}</select>`)}`) : ""}</div>${avvik && (ovr() || UPPF.some(k => p[k])) ? uppfoljningHtml(id, p) : ""}` : last() ? "" : `<button class="lank" data-notera="${id}">Lägg till notering</button>`}</article>`;
 };
 // kvar = saknar status eller den beskrivning som krävs
 const arKvar = id => { const p = bes.punkter[id]; return !p?.s || (behoverText(p.s) && !p.obs?.trim()); };
@@ -1792,7 +1797,7 @@ const metodHtml = m => m.status ? ovrMetodHtml(m) : `<h2>Metodbeskrivning</h2><d
   <h3>Det här kontrolleras i varje rum</h3><p>Under Avsluta ser du också om varje tekniskt område är klart, till exempel ventilation eller el.</p>${[...m.rum.filter(r => !["sovrum", "ovrigt"].includes(r.typ)).map(r => r.typ === "vardagsrum" ? { ...r, namn: "Vardagsrum, sovrum och övriga utrymmen" } : r), m.helheten].map(r => `<p><b>${esc(r.namn)}</b><br>${r.punkter.map(p => esc(p[1].split(" – ")[0])).filter((t, i, l) => l.indexOf(t) === i).join(", ")}.</p>`).join("")}
   <h3>Arbetsgång</h3><ol>${m.steg.map(([n, t]) => `<li><b>${esc(n.replace(/^\d+\.\s*/, ""))}</b><br>${esc(t)}</li>`).join("")}</ol>
   <h3>Så väljer du status</h3><dl>${Object.entries(STATUS).map(([k, s]) => `<dt><span class="tagg ${k}">${esc(s.kort)}</span></dt><dd>${esc(s.hjalp)}</dd>`).join("")}</dl>
-  <h3>Så formulerar du dig</h3><p>Beskriv vad du ser. Skriv inte att något är godkänt eller felfritt.</p><dl class="ord">${m.formuleringar.map(([n, j]) => `<dt><small>Undvik</small>${esc(n)}</dt><dd><small>Skriv hellre</small>${esc(j)}</dd>`).join("")}</dl>
+  <h3>Så formulerar du dig</h3><p>Beskriv vad du ser. Skriv inte att något är godkänt eller felfritt, och föreslå inte hur en avvikelse ska åtgärdas.</p><dl class="ord">${m.formuleringar.map(([n, j]) => `<dt><small>Undvik</small>${esc(n)}</dt><dd><small>Skriv hellre</small>${esc(j)}</dd>`).join("")}</dl>
   <h3>När behövs en specialist?</h3>${m.specialister.map(([n, t]) => `<p><b>${esc(n)}</b><br>${esc(t)}</p>`).join("")}
   <h3>Fuktindikering</h3>${stycken(m.fukt)}
   <h3>Foton och dokument</h3><p>Ta gärna en översiktsbild av varje rum och närbilder på det du anmärker på. Bilderna numreras efter kontrollpunkten: 2.4-1 är första bilden på punkt 2.4, alltså fjärde punkten i det andra rummet. Ö2-1 är första översiktsbilden i samma rum. Samma nummer står i protokollet och i bildbilagan.</p>${stycken(m.dokument)}
@@ -1884,9 +1889,9 @@ const ritaAvsluta = async () => {
     ${r.sakerhet ? `<p class="antalbrist"><b>${r.sakerhet} ${r.sakerhet === 1 ? "säkerhetsbrist" : "säkerhetsbrister"}</b></p>` : ""}<div class="siffror${ovr() ? " sex" : ""}">${Object.entries(statusar()).map(([k, s]) => `<div class="${r[k] ? k : ""}"><strong>${r[k]}</strong>${s.kort}</div>`).join("")}</div>
     ${b.length && !last() ? `<div class="saknas"><b>Kvar att fylla i</b><ul>${b.slice(0, 12).join("")}</ul>${b.length > 12 ? `<p style="margin:8px 0 0">och ${b.length - 12} till</p>` : ""}</div>` : ""}
     ${minimumHtml()}
-    ${avv.length ? `<h3>Att följa upp</h3><ul class="avv">${avv.map(([o, [id, t], p]) => `<li><a href="#b-${bes.id}-kontroll-${o.id}"><span class="tagg ${p.s}">${statusar()[p.s].kort}</span><div><p><b>${bes.mall === 3 ? esc(o.namn) + ": " : ""}${esc(t)}</b></p><p class="dampad">${esc([p.sakerhet && arAvvik(p.s) && "Säkerhetsbrist", p.obs, p.atg, p.ansv && p.s !== "ejk" && "Ansvar: " + p.ansv, p.s !== "ejk" && p.senast && "Senast " + p.senast, p.s !== "ejk" && p.astatus, p.foton?.length && p.foton.length + " foto"].filter(Boolean).join(" · "))}</p></div></a></li>`).join("")}</ul>` : ""}
-    <div class="falt">${r.akut || bes.underrattad ? `<label class="f hel">${ovr() ? "Akut: när och hur är styrelsen underrättad?" : "Akut risk: när och hur är beställaren underrättad?"}<input data-r="underrattad" value="${esc(bes.underrattad)}" placeholder="T.ex. ringde ordföranden 27 december kl. 14"${av()}></label>` : ""}<label class="f hel">Sammanfattning och uppföljning<textarea data-r="sammanfattning" rows="4"${av()}>${esc(bes.sammanfattning)}</textarea></label>
-      ${ovr() ? `<label class="f hel">Synpunkter från styrelsen<textarea data-r="invandning" rows="2"${av()}>${esc(bes.invandning)}</textarea></label>` : medInfo("f-efter", "Efterkontroll behövs?", "Välj Ja om någon behöver komma tillbaka och kontrollera att en anmärkning är åtgärdad, helst före tillträdet.", `<select id="f-efter" data-r="efterkontroll"${av()}>${val(EFTERKONTROLL, bes.efterkontroll)}</select>`)}</div>
+    ${avv.length ? `<h3>${ovr() ? "Att följa upp" : "Avvikelser och ej kontrollerade punkter"}</h3><ul class="avv">${avv.map(([o, [id, t], p]) => `<li><a href="#b-${bes.id}-kontroll-${o.id}"><span class="tagg ${p.s}">${statusar()[p.s].kort}</span><div><p><b>${bes.mall === 3 ? esc(o.namn) + ": " : ""}${esc(t)}</b></p><p class="dampad">${esc([p.sakerhet && arAvvik(p.s) && "Säkerhetsbrist", p.obs, p.atg, p.ansv && p.s !== "ejk" && "Ansvar: " + p.ansv, p.s !== "ejk" && p.senast && "Senast " + p.senast, p.s !== "ejk" && p.astatus, p.foton?.length && p.foton.length + " foto"].filter(Boolean).join(" · "))}</p></div></a></li>`).join("")}</ul>` : ""}
+    <div class="falt">${r.akut || bes.underrattad ? `<label class="f hel">${ovr() ? "Akut: när och hur är styrelsen underrättad?" : "Akut risk: när och hur är beställaren underrättad?"}<input data-r="underrattad" value="${esc(bes.underrattad)}" placeholder="T.ex. ringde ordföranden 27 december kl. 14"${av()}></label>` : ""}<label class="f hel">${ovr() ? "Sammanfattning och uppföljning" : "Sammanfattning"}<textarea data-r="sammanfattning" rows="4"${av()}>${esc(bes.sammanfattning)}</textarea></label>
+      ${ovr() ? `<label class="f hel">Synpunkter från styrelsen<textarea data-r="invandning" rows="2"${av()}>${esc(bes.invandning)}</textarea></label>` : !bes.efterkontroll ? "" : medInfo("f-efter", "Efterkontroll behövs?", "Välj Ja om någon behöver komma tillbaka och kontrollera att en anmärkning är åtgärdad, helst före tillträdet.", `<select id="f-efter" data-r="efterkontroll"${av()}>${val(EFTERKONTROLL, bes.efterkontroll)}</select>`)}</div>
     <div class="ruta"><h2>Signering</h2><div class="sign">${signHtml("kontrollant", ovr() ? "Ansvarig förvaltare" : "Teknisk förvaltare")}</div></div>
     ${ovr() ? arsHtml() : `<div class="ruta"><h2>Order och pris</h2><p class="dampad" style="margin-top:12px">Bara för er på N2. Kommer inte med i protokollet.</p><div class="falt">${foreningHtml()}${orderHtml()}<div class="hel">${orderPlats()}</div>
       <label class="f">Fast pris exkl. moms (kr)<input type="number" inputmode="decimal" step="any" min="0" max="1000000" data-t="pris" value="${esc(bes.tid.pris ?? "")}"></label>${bes.tid.pris === undefined && +bes.tid.timmar ? `<p class="dampad hel">Tidigare ifyllt: ${tal(bes.tid.timmar)} tim. Fyller du i ett fast pris ersätter det timmarna på ordern.</p>` : ""}</div>
@@ -2035,7 +2040,7 @@ Med vänliga hälsningar,
 N2 Fastighetsservice & Förvaltning AB`;
 const mejla = (saljare, underlag) => {
   const o = ovr(), r = rakna(bes), amne = o ? `${underlag ? "Förslag på tid för övergripande tillsyn" : "Protokoll övergripande tillsyn"}${bes.u.forening ? ", " + bes.u.forening : ""}` : `${underlag ? "Tillträde och underlag inför" : "Protokoll"} överlåtelsetillsyn, ${[bes.u.forening, bes.u.lgh && "lgh " + bes.u.lgh].filter(Boolean).join(", ")}`;
-  const text = o ? underlag ? BOKNINGSMEJL(bes) : PROTOKOLLMEJL(bes, r) : underlag ? UNDERLAGSMEJL(bes) : saljare ? SALJARMEJL : `Hej!\n\nHär kommer protokollet från överlåtelsetillsynen ${bes.u.datum || ""}${bes.u.adress ? ` på ${bes.u.adress}` : ""}${bes.u.lgh ? `, lägenhet ${bes.u.lgh}` : ""}.\n\nResultat: ${samlad(r)}. Anmärkningar: ${r.anm}. Akuta risker: ${r.akut}.\n\nHör av er om ni har frågor.\n\nVänliga hälsningar\n${bes.u.kontrollant || "N2 Fastighetsservice"}`;
+  const text = o ? underlag ? BOKNINGSMEJL(bes) : PROTOKOLLMEJL(bes, r) : underlag ? UNDERLAGSMEJL(bes) : saljare ? SALJARMEJL : `Hej!\n\nHär kommer protokollet från överlåtelsetillsynen ${bes.u.datum || ""}${bes.u.adress ? ` på ${bes.u.adress}` : ""}${bes.u.lgh ? `, lägenhet ${bes.u.lgh}` : ""}.\n\nResultat: ${samlad(r)}. Anmärkningar: ${r.anm}. Akuta risker: ${r.akut}.\n\nProtokollet beskriver vad vi har konstaterat vid tillsynen. Föreningen ansvarar för den fortsatta hanteringen. Vill ni ha hjälp med teknisk utredning, åtgärdsförslag eller samordning kan ni beställa det som ett separat uppdrag enligt vår à-prislista.\n\nHör av er om ni har frågor.\n\nVänliga hälsningar\n${bes.u.kontrollant || "N2 Fastighetsservice"}`;
   // telefonen kan lämna över PDF:en direkt till mejlappen; på datorn laddas den ner och bifogas för hand
   const prov = new File([""], "a.pdf", { type: "application/pdf" }), dela = !underlag && !KONFIG.prov && matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [prov] }), pdf = underlag ? null : skapaPdf();
   pdf?.catch(() => {});

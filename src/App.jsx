@@ -65,6 +65,15 @@ const fmtDate = (iso) =>
 const fmtDateFull = (iso) =>
   new Date(iso + "T00:00:00").toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" });
 
+// Tidrader får sakna datum och visas då som "Övrig tid". De hamnar alltid sist,
+// oavsett om listan visar nyaste eller äldsta först.
+const tidradDatum = (e) => (e.date ? fmtDate(e.date) : "Övrig tid");
+const sorteraTidrader = (list, nyastForst = false) => {
+  const medDatum = list.filter((e) => e.date).sort((a, b) => a.date.localeCompare(b.date));
+  if (nyastForst) medDatum.reverse();
+  return [...medDatum, ...list.filter((e) => !e.date)];
+};
+
 const SORT_OPTIONS = [
   { value: "datum-senaste", label: "Datum (senaste först)" },
   { value: "datum-aldsta", label: "Datum (äldsta först)" },
@@ -5166,7 +5175,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
       <OrderDetail
         order={openOrder}
         propertyName={propName(openOrder.propertyId)}
-        entries={billing.entriesFor(openOrder.id).sort((a, b) => (a.date < b.date ? 1 : -1))}
+        entries={sorteraTidrader(billing.entriesFor(openOrder.id), true)}
         purchases={billing.purchasesFor(openOrder.id).slice().sort((a, b) => (a.date < b.date ? 1 : -1))}
         basisList={invoiceBasis.filter((b) => b.orderId === openOrder.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))}
         invoicedHours={billing.invoicedHours(openOrder.id)}
@@ -5587,7 +5596,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
       <OrderDetail
         order={openOrder}
         propertyName={propName(openOrder.propertyId)}
-        entries={billing.entriesFor(openOrder.id).sort((a, b) => (a.date < b.date ? 1 : -1))}
+        entries={sorteraTidrader(billing.entriesFor(openOrder.id), true)}
         purchases={billing.purchasesFor(openOrder.id).slice().sort((a, b) => (a.date < b.date ? 1 : -1))}
         basisList={invoiceBasis.filter((b) => b.orderId === openOrder.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))}
         invoicedHours={billing.invoicedHours(openOrder.id)}
@@ -6250,7 +6259,7 @@ function OrderDetail({
             <div key={e.id} style={S.entryRow}>
               <div>
                 <div style={S.rowTitle}>
-                  {fmtDate(e.date)} · {e.hours} h
+                  {tidradDatum(e)} · {e.hours} h
                   {e.invoicedInBasisId && <span style={S.invoicedTag}>fakturerad</span>}
                 </div>
                 {e.note && <div style={S.rowSub}>{e.note}</div>}
@@ -6473,13 +6482,15 @@ function OrderDetail({
 // Med initial fylls formuläret i med en befintlig tidrad som ska ändras.
 function TimeEntryForm({ initial, onSubmit, onCancel }) {
   const [date, setDate] = useState(initial?.date || todayISO());
+  // Övrig tid: strötid som inte hör till ett visst datum. Sparas med tomt datum.
+  const [ovrigTid, setOvrigTid] = useState(!!initial && !initial.date);
   const [hours, setHours] = useState(initial ? String(initial.hours ?? "") : "");
   const [note, setNote] = useState(initial?.note || "");
 
   const submit = (e) => {
     e.preventDefault();
     if (!hours) return;
-    onSubmit({ date, hours: Number(hours), note: note.trim() });
+    onSubmit({ date: ovrigTid ? "" : date, hours: Number(hours), note: note.trim() });
   };
 
   return (
@@ -6487,7 +6498,7 @@ function TimeEntryForm({ initial, onSubmit, onCancel }) {
       <div style={S.formRow} className="fk-form-row">
         <label style={S.label}>
           Datum
-          <input className="fk-input" style={S.input} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <input className="fk-input" style={S.input} type="date" value={ovrigTid ? "" : date} onChange={(e) => setDate(e.target.value)} disabled={ovrigTid} />
         </label>
         <label style={S.label}>
           Timmar
@@ -6504,6 +6515,18 @@ function TimeEntryForm({ initial, onSubmit, onCancel }) {
           />
         </label>
       </div>
+      <label style={S.checkRow}>
+        <input
+          type="checkbox"
+          checked={ovrigTid}
+          onChange={(e) => {
+            setOvrigTid(e.target.checked);
+            if (!e.target.checked && !date) setDate(todayISO());
+          }}
+          style={S.checkbox}
+        />
+        Övrig tid, utan datum
+      </label>
       <label style={S.label}>
         Anteckning
         <textarea
@@ -6803,7 +6826,7 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   const hoursAmount = basisHoursAmount(basis);
   const bilAmount = basisBilAmount(basis);
   const amount = basisTotal(basis);
-  const basisEntries = (entries || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+  const basisEntries = sorteraTidrader(entries || []);
 
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const marginX = 48;
@@ -6928,7 +6951,7 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
       startY: afterTableY + 36,
       margin: { left: marginX, right: marginX },
       head: [["Datum", "Timmar", "Anteckning", "Registrerad av"]],
-      body: basisEntries.map((e) => [fmtDate(e.date), `${e.hours} h`, e.note || "—", e.registeredBy || "—"]),
+      body: basisEntries.map((e) => [tidradDatum(e), `${e.hours} h`, e.note || "—", e.registeredBy || "—"]),
       styles: { font: "helvetica", fontSize: 9.5, textColor: [28, 35, 33], cellPadding: 6 },
       headStyles: { fillColor: [255, 255, 255], textColor: [92, 89, 78], fontStyle: "bold", lineWidth: { bottom: 1 }, lineColor: [201, 196, 183] },
       theme: "plain",
@@ -7094,12 +7117,10 @@ function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, 
                 </tr>
               </thead>
               <tbody>
-                {entries
-                  .slice()
-                  .sort((a, b) => (a.date < b.date ? -1 : 1))
+                {sorteraTidrader(entries)
                   .map((e) => (
                     <tr key={e.id}>
-                      <td style={S.invoiceTd}>{fmtDate(e.date)}</td>
+                      <td style={S.invoiceTd}>{tidradDatum(e)}</td>
                       <td style={S.invoiceTd}>{e.hours} h</td>
                       <td style={S.invoiceTd}>{e.note || "—"}</td>
                       <td style={S.invoiceTd}>{e.registeredBy || "—"}</td>

@@ -1330,7 +1330,125 @@ export default function App() {
     return <LoginScreen />;
   }
 
-  return <AuthenticatedApp session={session} />;
+  return (
+    <>
+      <AuthenticatedApp session={session} />
+      <LoggaUtRuta />
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Utloggning. Tillsyner (public/besiktning.html) delar inloggning    */
+/*  med N2-appen och sparar protokoll, foton och underskrift på        */
+/*  enheten. De ska inte ligga kvar när man loggar ut härifrån.        */
+/* ------------------------------------------------------------------ */
+const TILLSYN_DB = "n2-besiktning";
+const TILLSYN_MINNEN = ["n2-besiktning-underlag", "n2-besiktning-underskrift"];
+
+// Öppnar Tillsyners lagring om den finns. Skapar den aldrig: en tom databas
+// utan tabeller skulle göra att Tillsyner inte kan spara på enheten.
+const oppnaTillsynslagring = () =>
+  new Promise((resolve) => {
+    try {
+      const q = indexedDB.open(TILLSYN_DB);
+      q.onupgradeneeded = () => q.transaction.abort();
+      q.onsuccess = () => resolve(q.result);
+      q.onerror = () => resolve(null);
+    } catch (e) {
+      resolve(null);
+    }
+  });
+
+async function medTillsynslagring(lage, f, annars) {
+  const db = await oppnaTillsynslagring();
+  if (!db) return annars;
+  try {
+    const lager = [...db.objectStoreNames];
+    if (!lager.length) return annars;
+    return await new Promise((resolve, reject) => {
+      const t = db.transaction(lager, lage);
+      const svar = f(t, lager);
+      t.oncomplete = () => resolve(svar?.result);
+      t.onerror = t.onabort = () => reject(t.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+const raknaOskickadeTillsyner = async () => {
+  const docs = await medTillsynslagring(
+    "readonly",
+    (t, lager) => (lager.includes("docs") ? t.objectStore("docs").getAll() : null),
+    []
+  );
+  return (docs || []).filter((d) => d.osparad).length;
+};
+
+const rensaTillsynerPaEnheten = async () => {
+  TILLSYN_MINNEN.forEach((k) => localStorage.removeItem(k));
+  await medTillsynslagring("readwrite", (t, lager) => void lager.forEach((l) => t.objectStore(l).clear()));
+};
+
+const loggaUt = () => window.dispatchEvent(new Event("n2-logga-ut"));
+
+function LoggaUtRuta() {
+  const [lage, setLage] = useState(null); // null | { oskickade } | { fel }
+
+  const slutfor = useCallback(async () => {
+    setLage(null);
+    const { error } = await supabase.auth.signOut();
+    // Utan nät kan utloggningen ge fel fast enheten ändå är utloggad.
+    if (error && (await supabase.auth.getSession()).data.session) {
+      setLage({ fel: "Det gick inte att logga ut. Kontrollera nätet och försök igen." });
+      return;
+    }
+    try {
+      await rensaTillsynerPaEnheten();
+    } catch (e) {
+      console.error("Kunde inte rensa Tillsyner på enheten", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    const starta = async () => {
+      let oskickade = 0;
+      try {
+        oskickade = await raknaOskickadeTillsyner();
+      } catch (e) {
+        setLage({ fel: "Det gick inte att kontrollera om alla tillsyner är skickade. Öppna Tillsyner och logga ut därifrån." });
+        return;
+      }
+      if (oskickade) setLage({ oskickade });
+      else slutfor();
+    };
+    window.addEventListener("n2-logga-ut", starta);
+    return () => window.removeEventListener("n2-logga-ut", starta);
+  }, [slutfor]);
+
+  if (!lage) return null;
+  return (
+    <div style={S.modalBackdrop} onClick={() => setLage(null)}>
+      <div role="dialog" aria-modal="true" aria-label="Logga ut" style={{ ...S.modalPanel, maxWidth: 420, fontFamily: "Inter, sans-serif", color: "#1C1915" }} onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ ...S.sectionTitle, marginTop: 0 }}>{lage.fel ? "Du är fortfarande inloggad" : "Logga ut ändå?"}</h2>
+        <p style={{ fontSize: 14, lineHeight: 1.5 }}>
+          {lage.fel ||
+            `${lage.oskickade === 1 ? "En ändring" : `${lage.oskickade} ändringar`} i Tillsyner har inte skickats än och finns bara på den här enheten. Loggar du ut nu försvinner det. Öppna Tillsyner med nät först, så skickas allt.`}
+        </p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+          <button type="button" style={{ ...S.secondaryBtnSmall, fontFamily: "inherit" }} className="fk-btn" onClick={() => setLage(null)}>
+            {lage.fel ? "Stäng" : "Avbryt"}
+          </button>
+          {!lage.fel && (
+            <button type="button" style={{ ...S.primaryBtnSmall, background: "#A62F1E", color: "#FFFFFF", fontFamily: "inherit" }} className="fk-btn" onClick={slutfor}>
+              Logga ut och ta bort
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function PublicFelanmalanForm() {
@@ -1703,7 +1821,7 @@ function AuthenticatedApp({ session }) {
         <button type="button" style={{ ...S.primaryBtn, marginTop: 18 }} className="fk-btn" onClick={reload}>
           Försök igen
         </button>
-        <button type="button" style={{ ...S.linkBtn, marginTop: 14 }} className="fk-btn" onClick={() => supabase.auth.signOut()}>
+        <button type="button" style={{ ...S.linkBtn, marginTop: 14 }} className="fk-btn" onClick={loggaUt}>
           Logga ut
         </button>
       </div>
@@ -1816,6 +1934,10 @@ function AuthenticatedApp({ session }) {
 
   const removeOrganization = (id) => {
     const propIds = new Set(properties.filter((p) => p.orgId === id).map((p) => p.id));
+    if (foreningensInnehall(state, id).underlag > 0) {
+      notify("Föreningen har faktureringsunderlag och går inte att ta bort");
+      return;
+    }
     const orderIds = new Set(
       (state.billableOrders || []).filter((o) => propIds.has(o.propertyId)).map((o) => o.id)
     );
@@ -1866,7 +1988,7 @@ function AuthenticatedApp({ session }) {
         setPropertyId={setPropertyId}
         onAddNew={() => setOrgModal("add")}
         userEmail={actorName}
-        onLogout={() => supabase.auth.signOut()}
+        onLogout={loggaUt}
         saving={saving}
         lastSavedAt={lastSavedAt}
       />
@@ -2100,7 +2222,7 @@ function DriftrapportDel({ state, setState, sub, goTo, actor, notify, saving, la
         {org && <span className="fk-del-namn fk-del-rad" aria-hidden="true">Driftrapport</span>}
         <nav style={S.ownNav}>
           <a {...link("/")} style={S.ownNavLink}>N2-appen</a>
-          <button type="button" onClick={() => supabase.auth.signOut()} style={S.logoutBtn} className="fk-btn">
+          <button type="button" onClick={loggaUt} style={S.logoutBtn} className="fk-btn">
             Logga ut
           </button>
         </nav>
@@ -2596,6 +2718,130 @@ function OrganizationForm({ initial, onSubmit, onCancel }) {
 /*  filerna öppnas via tidsbegränsade signerade länkar.                */
 /* ------------------------------------------------------------------ */
 const DOCS_BUCKET = "foreningsdokument";
+
+async function listaForeningsdokument(orgId) {
+  const alla = [];
+  for (let offset = 0; ; offset += 100) {
+    const { data, error } = await supabase.storage.from(DOCS_BUCKET).list(orgId, { limit: 100, offset });
+    if (error) throw error;
+    alla.push(...(data || []));
+    if ((data || []).length < 100) break;
+  }
+  return alla.filter((f) => f.name && f.id !== null).map((f) => `${orgId}/${f.name}`);
+}
+
+async function taBortForeningsdokument(orgId) {
+  const filer = await listaForeningsdokument(orgId);
+  for (let i = 0; i < filer.length; i += 100) {
+    const { error } = await supabase.storage.from(DOCS_BUCKET).remove(filer.slice(i, i + 100));
+    if (error) throw error;
+  }
+  // Saknas rätt att ta bort svarar Storage utan fel, så kontrollera att det blev tomt.
+  if (filer.length && (await listaForeningsdokument(orgId)).length) throw new Error("Dokument finns kvar");
+}
+
+// Det som hör till en förening och försvinner om den tas bort. Underlag räknas
+// även när de är ångrade, eftersom de behövs för att följa upp faktureringen.
+function foreningensInnehall(state, orgId) {
+  const props = new Set((state.properties || []).filter((p) => p.orgId === orgId).map((p) => p.id));
+  const har = (lista) => (lista || []).filter((x) => props.has(x.propertyId));
+  const ordrar = har(state.billableOrders);
+  const orderIds = new Set(ordrar.map((o) => o.id));
+  return {
+    underlag:
+      (state.invoiceBasis || []).filter((b) => props.has(b.propertyId) || orderIds.has(b.orderId)).length +
+      ordrar.reduce((s, o) => s + (o.angradeUnderlag || []).length, 0),
+    ordrar: ordrar.length,
+    arenden: har(state.issues).length,
+    checklistor: har(state.checklistTemplates).length,
+    driftrapporter: (state.utilityReports || []).filter((r) => r.orgId === orgId).length,
+  };
+}
+
+function TaBortForening({ org, state, onRemove, onClose }) {
+  const [dokument, setDokument] = useState(null); // null = hämtas
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const innehall = foreningensInnehall(state, org.id);
+  const sparrad = innehall.underlag > 0;
+
+  useEffect(() => {
+    let aktiv = true;
+    listaForeningsdokument(org.id)
+      .then((f) => aktiv && setDokument(f.length))
+      .catch(() => aktiv && setError("Dokumenten gick inte att kontrollera, så föreningen kan inte tas bort nu. Kontrollera nätet och försök igen."));
+    return () => {
+      aktiv = false;
+    };
+  }, [org.id]);
+
+  const taBort = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await taBortForeningsdokument(org.id);
+    } catch (e) {
+      setError("Alla dokument gick inte att ta bort, så föreningen är kvar. Försök igen.");
+      setBusy(false);
+      return;
+    }
+    onRemove(org.id);
+  };
+
+  const rader = [
+    [innehall.ordrar, "order", "ordrar"],
+    [innehall.arenden, "ärende", "ärenden"],
+    [innehall.checklistor, "checklista med historik", "checklistor med historik"],
+    [innehall.driftrapporter, "månad i driftrapporten", "månader i driftrapporten"],
+    [dokument || 0, "dokument", "dokument"],
+  ].filter(([n]) => n > 0);
+
+  return (
+    <div style={S.modalBackdrop} onClick={busy ? undefined : onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Ta bort förening" style={{ ...S.modalPanel, maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ ...S.sectionTitle, marginTop: 0 }}>{sparrad ? `${org.name} går inte att ta bort` : `Ta bort ${org.name}?`}</h2>
+        <div style={{ fontSize: 14, lineHeight: 1.5 }}>
+          {sparrad ? (
+            <p>Föreningen har {innehall.underlag} sparade faktureringsunderlag, och de ska finnas kvar.</p>
+          ) : dokument === null && !error ? (
+            <p>Kontrollerar vad som finns sparat…</p>
+          ) : (
+            <>
+              {rader.length > 0 && (
+                <>
+                  <p>Det här försvinner och går inte att få tillbaka:</p>
+                  <ul style={{ paddingLeft: 20, margin: "6px 0" }}>
+                    {rader.map(([n, en, flera]) => (
+                      <li key={en}>{n} {n === 1 ? en : flera}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <p>Protokoll i Tillsyner tas inte bort.</p>
+            </>
+          )}
+          {error && <p role="alert" style={{ color: "#A62F1E" }}>{error}</p>}
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+          <button type="button" style={S.secondaryBtnSmall} className="fk-btn" disabled={busy} onClick={onClose}>
+            {sparrad ? "Stäng" : "Avbryt"}
+          </button>
+          {!sparrad && (
+            <button
+              type="button"
+              style={{ ...S.primaryBtnSmall, background: "#A62F1E", color: "#FFFFFF", opacity: busy || dokument === null ? 0.5 : 1 }}
+              className="fk-btn"
+              disabled={busy || dokument === null}
+              onClick={taBort}
+            >
+              {busy ? "Tar bort…" : "Ta bort föreningen"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 const DOC_ACCEPT = ".pdf,image/png,image/jpeg";
 const MAX_DOC_MB = 25;
 
@@ -2932,16 +3178,9 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
               <button style={S.stampBtn} className="fk-btn" onClick={onEditOrg}>
                 Redigera förening
               </button>
-              {confirmingDelete ? (
-                <button
-                  style={{ ...S.stampBtn, background: "#A62F1E" }}
-                  className="fk-btn"
-                  onClick={() => onRemoveOrg(selectedOrg.id)}
-                >
-                  Bekräfta borttagning
-                </button>
-              ) : (
-                <button style={S.miniDelete} onClick={() => setConfirmingDelete(true)} aria-label="Ta bort förening">×</button>
+              <button style={S.miniDelete} onClick={() => setConfirmingDelete(true)} aria-label="Ta bort förening">×</button>
+              {confirmingDelete && (
+                <TaBortForening org={selectedOrg} state={state} onRemove={onRemoveOrg} onClose={() => setConfirmingDelete(false)} />
               )}
             </div>
           </div>
@@ -6699,7 +6938,7 @@ function AngraUnderlag({ onConfirm }) {
         <input className="fk-input" style={S.input} value={orsak} onChange={(e) => setOrsak(e.target.value)} placeholder="t.ex. Fel antal timmar" autoFocus />
       </label>
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-        <button type="submit" style={{ ...S.primaryBtnSmall, background: "#A62F1E", opacity: orsak.trim() ? 1 : 0.5 }} className="fk-btn" disabled={!orsak.trim()}>Ångra underlaget</button>
+        <button type="submit" style={{ ...S.primaryBtnSmall, background: "#A62F1E", color: "#FFFFFF", opacity: orsak.trim() ? 1 : 0.5 }} className="fk-btn" disabled={!orsak.trim()}>Ångra underlaget</button>
         <button type="button" style={S.secondaryBtnSmall} className="fk-btn" onClick={() => { setOpen(false); setOrsak(""); }}>Avbryt</button>
       </div>
     </form>

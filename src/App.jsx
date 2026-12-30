@@ -2649,14 +2649,14 @@ function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, o
     }
     const start = raknasFran(state, t.propertyId);
     if (t.senastManad) {
-      const st = senastStatus(t, start, (y) => runDone(t.id, String(y), "år"));
+      const st = senastStatus(state, t);
       return {
         template: t,
         interval,
         dep: true,
-        subText: st.text + (st.missedPrev ? " · förra året missat" : ""),
-        dueNow: st.lage === "sen" || st.lage === "snart" || (st.missedPrev && st.lage !== "klar"),
-        missedPrev: st.lage === "sen" || st.missedPrev,
+        subText: st.text,
+        dueNow: st.lage === "sen" || st.lage === "snart",
+        missedPrev: st.lage === "sen",
       };
     }
     const cur = periodKey(new Date(), interval);
@@ -3220,6 +3220,8 @@ function standardChecklistsFor(state, propertyId) {
     ...t,
     id: uid(),
     propertyId,
+    // En ny förening börjar med nästa månad som kommer, inte med den andra föreningens år.
+    ...(t.senastManad ? { senastFran: kommandeAr(t.senastManad), senastGjordDa: null } : {}),
     comment: "",
     items: t.items.map((i) => ({ ...i, id: uid() })),
   }));
@@ -3227,52 +3229,85 @@ function standardChecklistsFor(state, propertyId) {
 
 const MANADSNAMN = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
 
-// Checklistor som ska göras en gång om året, senast i en viss månad (senastManad 1-12).
-// De har intervallet "år", så avprickningen fungerar som i andra årslistor.
+// Checklistor som ska göras senast en viss månad har senastManad (1-12) och intervallet
+// "år", så avprickningen fungerar som i andra årslistor. Övriga fält:
+//   senastVartAr   år mellan gångerna, t.ex. 6 för OVK (saknas = varje år)
+//   senastFran     året för nästa gång när tiden valdes, så att ändringen gäller framåt
+//   senastGjordDa  det senaste bekräftade året när tiden valdes
 const senastDag = (ar, manad) => {
   const sista = new Date(ar, manad, 0).getDate();
   return `${ar}-${String(manad).padStart(2, "0")}-${sista}`;
 };
-function senastStatus(tmpl, start, arGjort) {
-  const today = todayISO();
-  const ar = Number(today.slice(0, 4));
+const SENAST_INFORT = "2026-12-28";
+const VART_AR = { 1: "Varje år", 2: "Vartannat år", 3: "Vart tredje år", 4: "Vart fjärde år", 5: "Vart femte år", 6: "Vart sjätte år", 7: "Vart sjunde år", 8: "Vart åttonde år", 9: "Vart nionde år", 10: "Vart tionde år" };
+
+// Bekräftade år för en årslista, äldst först.
+const gjordaAr = (state, templateId) =>
+  state.checklistRuns
+    .filter((r) => r.templateId === templateId && r.done)
+    .map((r) => Number(String(r.period || r.date).slice(0, 4)))
+    .sort((a, b) => a - b);
+
+// Första året vars sista dag inte har passerat.
+const kommandeAr = (manad, fran = todayISO()) => {
+  const ar = Number(fran.slice(0, 4));
+  return senastDag(ar, manad) >= fran ? ar : ar + 1;
+};
+
+function senastStatus(state, tmpl) {
+  const gjorda = gjordaAr(state, tmpl.id);
+  const start = startDatumFor(state, tmpl.propertyId);
+  const ar = Number(todayISO().slice(0, 4));
+  const vart = tmpl.senastVartAr || 1;
   const manad = MANADSNAMN[tmpl.senastManad - 1];
-  // Ett år räknas bara om förvaltningen hade börjat innan månaden var slut.
-  const galler = (y) => senastDag(y, tmpl.senastManad) >= start;
-  const senast = senastDag(ar, tmpl.senastManad);
-  const kvar = daysBetween(today, senast);
-  const missedPrev = galler(ar - 1) && !arGjort(ar - 1);
-  if (arGjort(ar)) return { galler, missedPrev, lage: "klar", text: `Klar för ${ar} · nästa senast i ${manad} ${ar + 1}` };
-  if (!galler(ar)) return { galler, missedPrev, lage: "lugn", text: `Första gången senast i ${manad} ${ar + 1}` };
-  if (kvar < 0) return { galler, missedPrev, lage: "sen", text: `Försenad · skulle gjorts senast i ${manad} ${ar}` };
-  return {
-    galler,
-    missedPrev,
-    lage: kvar <= 60 ? "snart" : "lugn",
-    text: `Senast i ${manad} ${ar} · ${dagarText(kvar)} kvar`,
-  };
+  // Listor som sparades innan år för nästa gång fanns räknas från dagen då valet infördes.
+  const fran =
+    Math.max(tmpl.senastFran || 0, tmpl.senastFran && start ? kommandeAr(tmpl.senastManad, start) : 0) ||
+    kommandeAr(tmpl.senastManad, start > SENAST_INFORT ? start : SENAST_INFORT);
+  // En kontroll som gjorts året innan räknas också, men inte det som redan var
+  // bekräftat när tiden valdes.
+  const raknas = gjorda.filter((y) => y >= fran || (y >= fran - 1 && y > (tmpl.senastGjordDa || 0)));
+  const nasta = raknas.length ? raknas[raknas.length - 1] + vart : fran;
+  const kvar = daysBetween(todayISO(), senastDag(nasta, tmpl.senastManad));
+  const klar = gjorda.includes(ar);
+  // Åren som ska synas som rutor: de bekräftade, och för årliga listor även de som saknas.
+  const ruta = (y) => gjorda.includes(y) || (vart === 1 && y >= fran);
+  const bas = { nasta, ruta };
+  if (kvar < 0) return { ...bas, lage: "sen", text: `Försenad · skulle gjorts senast i ${manad} ${nasta}` };
+  if (kvar <= 60) return { ...bas, lage: "snart", text: `Senast i ${manad} ${nasta} · ${dagarText(kvar)} kvar` };
+  if (klar) return { ...bas, lage: "klar", text: `Klar för ${ar} · nästa senast i ${manad} ${nasta}` };
+  return { ...bas, lage: "lugn", text: `Nästa senast i ${manad} ${nasta}${nasta === ar ? ` · ${dagarText(kvar)} kvar` : ""}` };
 }
 const dagarText = (n) => (n === 1 ? "1 dag" : `${n} dagar`);
 
 // Hur ofta en checklista ska göras, i ord.
 const narText = (t) => {
-  if (t.senastManad) return `Varje år, senast i ${MANADSNAMN[t.senastManad - 1]}`;
+  if (t.senastManad) return `${VART_AR[t.senastVartAr || 1]}, senast i ${MANADSNAMN[t.senastManad - 1]}`;
   if (!t.dagsberoende) return INTERVAL_NAMES[t.interval || "vecka"] || "Varje vecka";
   const d = Number(t.dagintervall) || 365;
   return d === 365 ? "Ett år efter förra gången" : `${dagarText(d)} efter förra gången`;
 };
 
 // Val av när en checklista ska göras. baraAr = listan har redan bekräftade år, så
-// bara de val som räknar år för år visas och historiken ligger kvar.
-function NarValj({ value, onChange, baraAr }) {
+// bara de val som räknar år för år visas och historiken ligger kvar. senastGjord =
+// senast bekräftade år, som förslaget på nästa år räknas från.
+const nastaForslag = (v, senastGjord) =>
+  Math.max(kommandeAr(v.senastManad), senastGjord ? senastGjord + (v.senastVartAr || 1) : 0);
+
+function NarValj({ value, onChange, baraAr, senastGjord }) {
+  const iAr = Number(todayISO().slice(0, 4));
   const val = value.senastManad ? "senast" : value.dagsberoende ? "dagar" : value.interval || "vecka";
   const byt = (v) =>
     onChange({
       interval: v === "senast" || v === "dagar" ? "år" : v,
       senastManad: v === "senast" ? value.senastManad || 10 : null,
+      senastVartAr: v === "senast" ? value.senastVartAr || 1 : null,
+      senastFran: null,
       dagsberoende: v === "dagar",
       dagintervall: v === "dagar" ? value.dagintervall || 365 : null,
     });
+  const valtAr = val === "senast" ? value.senastFran || nastaForslag(value, senastGjord) : null;
+  const ar = [...new Set([...Array.from({ length: 11 }, (_, i) => iAr + i), ...(valtAr ? [valtAr] : [])])].sort();
   return (
     <div style={S.formRow} className="fk-form-row">
       <label style={S.label}>
@@ -3281,19 +3316,48 @@ function NarValj({ value, onChange, baraAr }) {
           {(baraAr ? ["år"] : CHECKLIST_INTERVALS).map((iv) => (
             <option key={iv} value={iv}>{INTERVAL_NAMES[iv]}</option>
           ))}
-          <option value="senast">Varje år, senast en viss månad</option>
+          <option value="senast">Senast en viss månad</option>
           <option value="dagar">Ett antal dagar efter förra gången</option>
         </select>
       </label>
       {val === "senast" ? (
-        <label style={S.label}>
-          Senast i
-          <select className="fk-input" style={S.input} value={value.senastManad} onChange={(e) => onChange({ ...value, senastManad: Number(e.target.value) })}>
-            {MANADSNAMN.map((m, i) => (
-              <option key={m} value={i + 1}>{m}</option>
-            ))}
-          </select>
-        </label>
+        <>
+          <label style={S.label}>
+            Hur ofta?
+            <select
+              className="fk-input"
+              style={S.input}
+              value={value.senastVartAr || 1}
+              onChange={(e) => onChange({ ...value, senastVartAr: Number(e.target.value), senastFran: null })}
+            >
+              {Object.entries(VART_AR).map(([n, namn]) => (
+                <option key={n} value={n}>{namn}</option>
+              ))}
+            </select>
+          </label>
+          <label style={S.label}>
+            Senast i
+            <select
+              className="fk-input"
+              style={S.input}
+              value={value.senastManad}
+              onChange={(e) => onChange({ ...value, senastManad: Number(e.target.value) })}
+            >
+              {MANADSNAMN.map((m, i) => (
+                <option key={m} value={i + 1}>{m}</option>
+              ))}
+            </select>
+          </label>
+          <label style={S.label}>
+            Nästa gång
+            <select className="fk-input" style={S.input} value={valtAr} onChange={(e) => onChange({ ...value, senastFran: Number(e.target.value) })}>
+              {ar.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+            <span style={S.hint}>Listan räknas som försenad först när den tiden har passerat.</span>
+          </label>
+        </>
       ) : val === "dagar" ? (
         <label style={S.label}>
           Antal dagar
@@ -3313,6 +3377,16 @@ function NarValj({ value, onChange, baraAr }) {
     </div>
   );
 }
+// Fälten som sparas på checklistan.
+const narFalt = (v, senastGjord) => ({
+  interval: v.interval || "vecka",
+  dagsberoende: !!v.dagsberoende,
+  dagintervall: v.dagsberoende ? Number(v.dagintervall) : null,
+  senastManad: v.senastManad || null,
+  senastVartAr: v.senastManad ? v.senastVartAr || 1 : null,
+  senastFran: v.senastManad ? v.senastFran || nastaForslag(v, senastGjord) : null,
+  senastGjordDa: v.senastManad ? senastGjord || null : null,
+});
 const narOk = (v, baraAr) => !v.dagsberoende || Number(v.dagintervall) >= (baraAr ? 150 : 1);
 
 // Fyll i föreningens startdatum direkt under Checklistor.
@@ -3390,11 +3464,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
         {
           id: uid(),
           ...payload,
-          interval: payload.interval || "vecka",
           comment: (payload.comment || "").trim(),
-          dagsberoende: !!payload.dagsberoende,
-          dagintervall: payload.dagsberoende ? Number(payload.dagintervall) || 365 : null,
-          senastManad: payload.senastManad || null,
           active: true,
           items: payload.items.map((text) => ({ id: uid(), text })),
         },
@@ -3463,7 +3533,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
     setState({
       ...state,
       checklistTemplates: state.checklistTemplates.map((t) =>
-        t.id === id ? { ...t, ...value, dagintervall: value.dagsberoende ? Number(value.dagintervall) : null } : t
+        t.id === id ? { ...t, ...narFalt(value, gjordaAr(state, id).at(-1)) } : t
       ),
     });
     setNarEdit(null);
@@ -3640,14 +3710,16 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
             const start = raknasFran(state, tmpl.propertyId);
             const notStarted = start > todayISO();
             // Perioder före startdatum visas bara om de redan har prickats av.
-            const sstat = tmpl.senastManad ? senastStatus(tmpl, start, (y) => !!runFor(tmpl.id, String(y), gi)?.done) : null;
+            const sstat = tmpl.senastManad ? senastStatus(state, tmpl) : null;
             // Listor med nedräkning eller sista månad visar en statusrad i stället för "Dags nu".
             const lugn = dep || !!sstat;
-            const periods = recentPeriods(gi, periodCount(gi)).filter(
-              (pk) =>
-                runFor(tmpl.id, pk, gi)?.done ||
-                (!notStarted && (sstat ? sstat.galler(Number(pk)) : pk >= periodKey(start, gi)))
-            );
+            const periods = sstat
+              ? [...new Set([...state.checklistRuns.filter((r) => r.templateId === tmpl.id && (r.done || r.checkedItemIds.length)).map((r) => r.period || periodKey(r.date, gi)), ...recentPeriods(gi, periodCount(gi))])]
+                  .filter((pk) => sstat.ruta(Number(pk)) || runFor(tmpl.id, pk, gi)?.checkedItemIds.length || (active?.templateId === tmpl.id && active.period === pk))
+                  .sort()
+              : recentPeriods(gi, periodCount(gi)).filter(
+                  (pk) => runFor(tmpl.id, pk, gi)?.done || (!notStarted && pk >= periodKey(start, gi))
+                );
             const visaRutor = !lugn || periods.length > 1 || periods.some((pk) => runFor(tmpl.id, pk, gi));
             const status = notStarted
               ? null
@@ -4029,7 +4101,7 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
 
                 {narEdit?.id === tmpl.id && (
                   <div style={{ ...S.formSubBox, marginTop: 10, alignItems: "stretch" }}>
-                    <NarValj value={narEdit.value} onChange={(value) => setNarEdit({ ...narEdit, value })} baraAr={harHistorik} />
+                    <NarValj value={narEdit.value} onChange={(value) => setNarEdit({ ...narEdit, value })} baraAr={harHistorik} senastGjord={gjordaAr(state, tmpl.id).at(-1)} />
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <button style={S.primaryBtnSmall} className="fk-btn" disabled={!narOk(narEdit.value, harHistorik)} onClick={saveNar}>
                         Spara
@@ -4055,6 +4127,8 @@ function Checklistor({ state, setState, scopedProps, actor, notify }) {
                           value: {
                             interval,
                             senastManad: tmpl.senastManad || null,
+                            senastVartAr: tmpl.senastVartAr || null,
+                            senastFran: sstat ? sstat.nasta : null,
                             dagsberoende: dep,
                             dagintervall: dep ? dstat.intervalDays : null,
                           },
@@ -4147,7 +4221,7 @@ function ChecklistForm({ properties, onSubmit }) {
   const [title, setTitle] = useState("");
   const [itemsText, setItemsText] = useState("");
   const [propertyId, setPropertyId] = useState(properties[0]?.id || "");
-  const [nar, setNar] = useState({ interval: "vecka", senastManad: null, dagsberoende: false, dagintervall: null });
+  const [nar, setNar] = useState({ interval: "vecka" });
   const [comment, setComment] = useState("");
   const submit = (e) => {
     e.preventDefault();
@@ -4157,7 +4231,7 @@ function ChecklistForm({ properties, onSubmit }) {
     onSubmit({
       title: title.trim(),
       propertyId,
-      ...nar,
+      ...narFalt(nar),
       items,
       comment,
     });

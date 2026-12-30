@@ -51,11 +51,13 @@ const STATUS_COLORS = {
 const CONTACT_ROLES = ["Ansvarig förvaltare", "Styrelseordförande", "Styrelseledamot", "Ekonomi", "Jour", "Övrig"];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const todayISO = () => new Date().toISOString().slice(0, 10);
+// Datum i svensk tid. toISOString() räknar i UTC och ger gårdagens datum strax efter midnatt.
+const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayISO = () => localISO(new Date());
 const addDays = (iso, n) => {
   const d = new Date(iso + "T00:00:00");
   d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
+  return localISO(d);
 };
 const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
 const fmtDate = (iso) =>
@@ -5205,13 +5207,34 @@ function createBillingActions(state, setState, actor, notify) {
     notify("Faktureringsunderlag sparat");
   };
 
-  const updateBasisHours = (basis, newHours) => {
+  // Ett sparat underlag är låst. Blev det fel ångras hela underlaget med en orsak.
+  // Tid, bil, inköp och fasta priser blir då ofakturerade igen, och det ångrade
+  // underlaget sparas på ordern (angradeUnderlag) så att det går att följa upp.
+  const undoBasis = (basis, reason) => {
+    const orsak = (reason || "").trim();
+    if (!orsak || !invoiceBasis.some((b) => b.id === basis.id)) return;
+    const datum = todayISO();
+    const av = actor || "Okänd";
+    const free = (x) => (x.invoicedInBasisId === basis.id ? { ...x, invoicedInBasisId: null } : x);
+    const summa = `${fmtNum(basis.adjustedHours || 0, 2)} h, ${basisTotal(basis).toLocaleString("sv-SE")} kr`;
     setState({
       ...state,
-      invoiceBasis: invoiceBasis.map((b) =>
-        b.id === basis.id ? { ...b, adjustedHours: Number(newHours) } : b
+      invoiceBasis: invoiceBasis.filter((b) => b.id !== basis.id),
+      billableTimeEntries: timeEntries.map(free),
+      billablePurchases: purchases.map(free),
+      billableOrders: state.billableOrders.map((o) =>
+        o.id === basis.orderId
+          ? {
+              ...o,
+              billInvoicedInBasisId: o.billInvoicedInBasisId === basis.id ? null : o.billInvoicedInBasisId,
+              fixedPrices: (o.fixedPrices || []).map(free),
+              angradeUnderlag: [...(o.angradeUnderlag || []), { ...basis, angrat: { datum, av, orsak } }],
+              logg: [...(o.logg || []), { datum, av, handelse: `Underlag från ${fmtDateFull(basis.createdAt)} ångrat (${summa})`, kommentar: orsak }],
+            }
+          : o
       ),
     });
+    notify("Underlaget är ångrat och går att fakturera på nytt");
   };
 
   return {
@@ -5243,7 +5266,7 @@ function createBillingActions(state, setState, actor, notify) {
     addPurchase,
     removePurchase,
     createBasis,
-    updateBasisHours,
+    undoBasis,
   };
 }
 
@@ -5366,7 +5389,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
         onRemovePurchase={billing.removePurchase}
         onReopen={(reason) => billing.setOrderStatus(openOrder, "Pågår", reason)}
         onCreateBasis={(hours, note, purchaseLines) => billing.createBasis(openOrder, hours, note, purchaseLines)}
-        onUpdateBasisHours={billing.updateBasisHours}
+        onUndoBasis={billing.undoBasis}
         onPrintBasis={(basis) => setPrintingBasis({ basis, order: openOrder, entries: billing.entriesFor(openOrder.id).filter((e) => (basis.entryIds || []).includes(e.id)) })}
       />
     );
@@ -5816,7 +5839,6 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
             : undefined
         }
         onCreateBasis={(hours, note, purchaseLines) => billing.createBasis(openOrder, hours, note, purchaseLines)}
-        onUpdateBasisHours={billing.updateBasisHours}
         onPrintBasis={(basis) => setPrintingBasis({ basis, order: openOrder, entries: billing.entriesFor(openOrder.id).filter((e) => (basis.entryIds || []).includes(e.id)) })}
       />
     );
@@ -6183,7 +6205,7 @@ function OrderDetail({
   onReopen,
   onCancel,
   onCreateBasis,
-  onUpdateBasisHours,
+  onUndoBasis,
   onPrintBasis,
   onUpdateBillCount,
 }) {
@@ -6449,7 +6471,7 @@ function OrderDetail({
               {canEditTime && !e.invoicedInBasisId && (
                 <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0, marginLeft: 12 }}>
                   <button style={S.secondaryBtnSmall} className="fk-btn" onClick={() => setEditingEntryId(e.id)}>Ändra</button>
-                  <button style={S.miniDelete} onClick={() => onRemoveEntry(e.id)} aria-label="Ta bort tidrad">×</button>
+                  <TaBortKnapp label="Ta bort tidrad" onConfirm={() => onRemoveEntry(e.id)} />
                 </div>
               )}
             </div>
@@ -6522,7 +6544,7 @@ function OrderDetail({
                     <div style={S.rowSub}>{fmtDate(p.date)} · {p.registeredBy}</div>
                   </div>
                   {canEditPurchases && !p.invoicedInBasisId && (
-                    <button style={S.miniDelete} onClick={() => onRemovePurchase(p.id)} aria-label="Ta bort inköp">×</button>
+                    <TaBortKnapp label="Ta bort inköp" onConfirm={() => onRemovePurchase(p.id)} />
                   )}
                 </div>
               ))}
@@ -6586,23 +6608,6 @@ function OrderDetail({
                 </div>
               </div>
               <div style={S.issueFooter}>
-                {allowInvoicing ? (
-                  <label style={S.adjustRow}>
-                    Justerade timmar
-                    <input
-                      className="fk-input"
-                      style={S.adjustInput}
-                      type="number"
-                      step="0.25"
-                      min="0"
-                      value={b.adjustedHours}
-                      onChange={(e) => onUpdateBasisHours(b, e.target.value)}
-                    />
-                    <span style={S.rowSub}>
-                      × {b.rate} kr/h · underlag totalt {basisTotal(b).toLocaleString("sv-SE")} kr
-                    </span>
-                  </label>
-                ) : (
                   <span style={S.rowSub}>
                     {b.adjustedHours} h × {b.rate} kr/h
                     {b.billCount > 0 && ` + ${(b.billCount * b.billRate).toLocaleString("sv-SE")} kr bil`}
@@ -6610,11 +6615,11 @@ function OrderDetail({
                     {basisFixedAmount(b) > 0 && ` + ${basisFixedAmount(b).toLocaleString("sv-SE")} kr fast pris`}
                     {" · totalt "}{basisTotal(b).toLocaleString("sv-SE")} kr
                   </span>
-                )}
                 <button style={S.stampBtn} className="fk-btn" onClick={() => onPrintBasis(b)}>
                   Öppna underlag
                 </button>
               </div>
+              {allowInvoicing && onUndoBasis && <AngraUnderlag onConfirm={(orsak) => onUndoBasis(b, orsak)} />}
             </div>
           ))}
         </div>
@@ -6661,6 +6666,46 @@ function OrderDetail({
 }
 
 // Med initial fylls formuläret i med en befintlig tidrad som ska ändras.
+// Krysset frågar en gång till innan något tas bort.
+function TaBortKnapp({ label, onConfirm }) {
+  const [fragar, setFragar] = useState(false);
+  if (!fragar) return <button type="button" style={S.miniDelete} onClick={() => setFragar(true)} aria-label={label}>×</button>;
+  return (
+    <span style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+      <button type="button" style={{ ...S.docDelBtn, color: "#A62F1E", fontWeight: 700 }} onClick={onConfirm}>Ta bort</button>
+      <button type="button" style={S.docDelBtn} onClick={() => setFragar(false)}>Avbryt</button>
+    </span>
+  );
+}
+
+// Ett sparat underlag går inte att ändra, bara att ångra i sin helhet.
+function AngraUnderlag({ onConfirm }) {
+  const [open, setOpen] = useState(false);
+  const [orsak, setOrsak] = useState("");
+  if (!open) return <button type="button" style={S.linkDangerBtn} onClick={() => setOpen(true)}>Ångra underlag…</button>;
+  return (
+    <form
+      style={{ ...S.cancelPanel, marginTop: 10 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (orsak.trim()) onConfirm(orsak);
+      }}
+    >
+      <div style={{ ...S.rowSub, marginTop: 0, marginBottom: 8 }}>
+        Tid, bil, inköp och fast pris i underlaget blir ofakturerade igen. Är fakturan redan skickad behöver den krediteras för sig.
+      </div>
+      <label style={S.label}>
+        Varför ångras underlaget?
+        <input className="fk-input" style={S.input} value={orsak} onChange={(e) => setOrsak(e.target.value)} placeholder="t.ex. Fel antal timmar" autoFocus />
+      </label>
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <button type="submit" style={{ ...S.primaryBtnSmall, background: "#A62F1E", opacity: orsak.trim() ? 1 : 0.5 }} className="fk-btn" disabled={!orsak.trim()}>Ångra underlaget</button>
+        <button type="button" style={S.secondaryBtnSmall} className="fk-btn" onClick={() => { setOpen(false); setOrsak(""); }}>Avbryt</button>
+      </div>
+    </form>
+  );
+}
+
 function TimeEntryForm({ initial, onSubmit, onCancel }) {
   const [date, setDate] = useState(initial?.date || todayISO());
   // Övrig tid: strötid som inte hör till ett visst datum. Sparas med tomt datum.
@@ -6884,7 +6929,7 @@ function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases =
     <form onSubmit={submit} style={S.formPanel}>
       <div style={S.label}>
         Timmar att fakturera just nu är föreslaget till {suggestedHours} h utifrån ej fakturerade tidrader.
-        Justera vid behov, t.ex. för avrundning eller avdrag.
+        Justera vid behov, t.ex. för avrundning eller avdrag. Underlaget låses när det sparas.
       </div>
       {fixedAmount > 0 && (
         <div style={{ ...S.rowSub, color: "#2F6B47" }}>
@@ -7592,10 +7637,12 @@ function recentPeriods(interval, count) {
   const keys = [];
   const now = new Date();
   for (let i = count - 1; i >= 0; i--) {
-    const d = new Date(now);
-    if (interval === "år") d.setFullYear(now.getFullYear() - i);
-    else if (interval === "kvartal") d.setMonth(now.getMonth() - i * 3);
-    else if (interval === "månad") d.setMonth(now.getMonth() - i);
+    // Månader räknas från den första. Den 29-31 finns inte i alla månader, och då
+    // hoppar datumet annars över till månaden efter.
+    let d = new Date(now);
+    if (interval === "år") d = new Date(now.getFullYear() - i, 0, 1);
+    else if (interval === "kvartal") d = new Date(now.getFullYear(), now.getMonth() - i * 3, 1);
+    else if (interval === "månad") d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     else d.setDate(now.getDate() - i * 7);
     keys.push(periodKey(d, interval));
   }

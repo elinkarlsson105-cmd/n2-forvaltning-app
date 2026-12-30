@@ -1,0 +1,353 @@
+import { todayISO, fmtDate, fmtDateFull } from "./datum.js";
+import { uid, fmtNum } from "./hjalp.js";
+import { rateFor } from "./energi.js";
+
+// Tidrader får sakna datum och visas då som "Övrig tid". De hamnar alltid sist,
+// oavsett om listan visar nyaste eller äldsta först.
+export const tidradDatum = (e) => (e.date ? fmtDate(e.date) : "Övrig tid");
+export const sorteraTidrader = (list, nyastForst = false) => {
+  const medDatum = list.filter((e) => e.date).sort((a, b) => a.date.localeCompare(b.date));
+  if (nyastForst) medDatum.reverse();
+  return [...medDatum, ...list.filter((e) => !e.date)];
+};
+
+/* ------------------------------ billing actions (shared) ------------------------------ */
+
+export function createBillingActions(state, setState, actor, notify) {
+  const timeEntries = state.billableTimeEntries || [];
+  const purchases = state.billablePurchases || [];
+  const invoiceBasis = state.invoiceBasis || [];
+
+  const entriesFor = (orderId) => timeEntries.filter((e) => e.orderId === orderId);
+  const loggedHours = (orderId) => entriesFor(orderId).reduce((s, e) => s + Number(e.hours || 0), 0);
+  const unbilledHours = (orderId) =>
+    entriesFor(orderId)
+      .filter((e) => !e.invoicedInBasisId)
+      .reduce((s, e) => s + Number(e.hours || 0), 0);
+
+  // Timmar i orderns faktureringsunderlag, alltså efter eventuell justering.
+  const invoicedHours = (orderId) =>
+    invoiceBasis.filter((b) => b.orderId === orderId).reduce((s, b) => s + Number(b.adjustedHours || 0), 0);
+
+  // Inköp fungerar spegelvänt mot tidrader: en egen lista, kopplad till order,
+  // som "förbrukas" när den kommer med i ett faktureringsunderlag.
+  const purchasesFor = (orderId) => purchases.filter((p) => p.orderId === orderId);
+  const unbilledPurchases = (orderId) => purchasesFor(orderId).filter((p) => !p.invoicedInBasisId);
+  const purchaseCost = (orderId) => purchasesFor(orderId).reduce((s, p) => s + Number(p.price || 0), 0);
+  const unbilledPurchaseCost = (orderId) =>
+    unbilledPurchases(orderId).reduce((s, p) => s + Number(p.price || 0), 0);
+
+  // Fasta priser ligger på själva ordern och "förbrukas" i ett underlag precis som inköp.
+  const unbilledFixedPrices = (orderId) =>
+    ((state.billableOrders || []).find((o) => o.id === orderId)?.fixedPrices || []).filter((f) => !f.invoicedInBasisId);
+  const unbilledFixedAmount = (orderId) =>
+    unbilledFixedPrices(orderId).reduce((s, f) => s + Number(f.price || 0), 0);
+
+  // Bil på ordern som ännu inte ligger i något underlag.
+  const unbilledBil = (orderId) => {
+    const o = (state.billableOrders || []).find((x) => x.id === orderId);
+    return o && !o.billInvoicedInBasisId ? Number(o.billCount || 0) : 0;
+  };
+  const unbilledBilAmount = (orderId) => {
+    const count = unbilledBil(orderId);
+    return count > 0 ? count * billRateFor(state.billableOrders.find((x) => x.id === orderId)) : 0;
+  };
+
+  // Tidigare inskrivna leverantörer, unika och sorterade — matar rullistan så
+  // att man slipper skriva in samma leverantör två gånger.
+  const knownSuppliers = () => {
+    const seen = new Map();
+    purchases.forEach((p) => {
+      const name = (p.supplier || "").trim();
+      if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+    });
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, "sv"));
+  };
+
+  // Materialpåslaget hämtas från föreningen (Översikt). Standard 10 %.
+  const markupPctFor = (order) => {
+    const property = state.properties.find((p) => p.id === order.propertyId);
+    const org = (state.organizations || []).find((o) => o.id === property?.orgId);
+    const pct = Number(org?.purchaseMarkupPct);
+    return Number.isFinite(pct) ? pct : 10;
+  };
+
+  // Timpriset kommer från föreningens avtal, om inte fastigheten har ett eget.
+  const rateForOrder = (order) => {
+    const property = state.properties.find((p) => p.id === order.propertyId);
+    return rateFor(state, property, order.priceCategory);
+  };
+
+  const billRateFor = (order) => {
+    const property = state.properties.find((p) => p.id === order.propertyId);
+    return rateFor(state, property, "BIL");
+  };
+
+  const addOrder = (type, payload) => {
+    const orderNumber = state.nextOrderNumber || 1;
+    const order = {
+      id: uid(),
+      ...payload,
+      type,
+      orderNumber,
+      status: "Pågår",
+      createdAt: todayISO(),
+      createdBy: actor || "Okänd",
+      completedAt: null,
+      billCount: Number(payload.billCount || 0),
+      billInvoicedInBasisId: null,
+    };
+    setState({
+      ...state,
+      billableOrders: [...(state.billableOrders || []), order],
+      nextOrderNumber: orderNumber + 1,
+    });
+    notify(type === "felanmalan" ? "Felanmälan registrerad" : "Tilläggstjänst registrerad");
+    return order;
+  };
+
+  const cancelOrder = (order, reason) => {
+    setState({
+      ...state,
+      billableOrders: state.billableOrders.map((o) =>
+        o.id === order.id
+          ? { ...o, cancelled: true, cancelledAt: todayISO(), cancelledReason: reason.trim(), cancelledBy: actor || "Okänd" }
+          : o
+      ),
+    });
+    notify(`${order.title} makulerad`);
+  };
+
+  const setOrderStatus = (order, status, reason) => {
+    const now = todayISO();
+    const entry =
+      status === "Klar"
+        ? { datum: now, av: actor || "Okänd", handelse: "Klarmarkerad" }
+        : { datum: now, av: actor || "Okänd", handelse: "Återöppnad", kommentar: (reason || "").trim() };
+    setState({
+      ...state,
+      billableOrders: state.billableOrders.map((o) =>
+        o.id === order.id
+          ? { ...o, status, completedAt: status === "Klar" ? now : null, logg: [...(o.logg || []), entry] }
+          : o
+      ),
+    });
+    if (status === "Klar") notify(`${order.title} klarmarkerad — flyttad till Debitering`);
+    else notify(`${order.title} återöppnad — loggat`);
+  };
+
+  const updateBillCount = (order, count) => {
+    setState({
+      ...state,
+      billableOrders: state.billableOrders.map((o) =>
+        o.id === order.id ? { ...o, billCount: Math.max(0, Number(count) || 0) } : o
+      ),
+    });
+  };
+
+  const addTimeEntry = (order, payload) => {
+    const entry = { id: uid(), orderId: order.id, ...payload, registeredBy: actor || "Okänd", invoicedInBasisId: null };
+    setState({ ...state, billableTimeEntries: [...timeEntries, entry] });
+    notify("Tid tillagd");
+  };
+
+  // Rättar en befintlig tidrad på plats. Ordern måste fortfarande pågå och raden får
+  // inte ligga i ett faktureringsunderlag. Vem som registrerade tiden behålls.
+  const updateTimeEntry = (id, { date, hours, note }) => {
+    const entry = timeEntries.find((e) => e.id === id);
+    const order = (state.billableOrders || []).find((o) => o.id === entry?.orderId);
+    if (!entry || entry.invoicedInBasisId || !order || order.cancelled || order.status === "Klar") {
+      notify("Tidraden är låst och kan inte ändras");
+      return;
+    }
+    setState({
+      ...state,
+      billableTimeEntries: timeEntries.map((e) => (e.id === id ? { ...e, date, hours, note } : e)),
+    });
+    notify("Tidrad ändrad");
+  };
+
+  const removeTimeEntry = (id) =>
+    setState({ ...state, billableTimeEntries: timeEntries.filter((e) => e.id !== id) });
+
+  const addPurchase = (order, payload) => {
+    const entry = {
+      id: uid(),
+      orderId: order.id,
+      supplier: (payload.supplier || "").trim(),
+      article: (payload.article || "").trim(),
+      price: Number(payload.price || 0),
+      note: (payload.note || "").trim(),
+      date: payload.date || todayISO(),
+      registeredBy: actor || "Okänd",
+      invoicedInBasisId: null,
+    };
+    setState({ ...state, billablePurchases: [...purchases, entry] });
+    notify("Inköp tillagt");
+  };
+
+  const removePurchase = (id) =>
+    setState({ ...state, billablePurchases: purchases.filter((p) => p.id !== id) });
+
+  // purchaseLines: [{ id, basePrice, markup }] — de inköp som tas med i underlaget.
+  // Priset kan ha justerats ned, och påslaget kan vara urbockat per rad. Default
+  // är att alla ej fakturerade inköp tas med, till fullt pris, med påslag på.
+  const createBasis = (order, adjustedHours, note, purchaseLines = null) => {
+    const unbilled = entriesFor(order.id).filter((e) => !e.invoicedInBasisId);
+    const includeBil = order.billCount > 0 && !order.billInvoicedInBasisId;
+    const pct = markupPctFor(order);
+    const availablePurchases = unbilledPurchases(order.id);
+    const fixedPrices = unbilledFixedPrices(order.id).map((f) => ({ id: f.id, text: f.text || order.title, price: Number(f.price || 0) }));
+
+    // Om anroparen inte skickar med rader tar vi som standard med alla ej
+    // fakturerade inköp, fullt pris, med påslag — så äldre anropsvägar funkar.
+    const lines =
+      purchaseLines ||
+      availablePurchases.map((p) => ({ id: p.id, basePrice: Number(p.price || 0), markup: true }));
+
+    const purchaseRecords = lines
+      .map((line) => {
+        const src = availablePurchases.find((p) => p.id === line.id);
+        if (!src) return null;
+        const basePrice = Number(line.basePrice || 0);
+        const markup = line.markup !== false;
+        const amount = markup ? Math.round(basePrice * (1 + pct / 100)) : basePrice;
+        return {
+          id: uid(),
+          purchaseId: src.id,
+          supplier: src.supplier || "",
+          article: src.article || "",
+          note: src.note || "",
+          basePrice,
+          markup,
+          markupPct: markup ? pct : 0,
+          amount,
+        };
+      })
+      .filter(Boolean);
+
+    const consumedPurchaseIds = new Set(purchaseRecords.map((r) => r.purchaseId));
+
+    const basisId = uid();
+    const basis = {
+      id: basisId,
+      orderId: order.id,
+      propertyId: order.propertyId,
+      title: order.title,
+      createdAt: todayISO(),
+      createdBy: actor || "Okänd",
+      rate: rateForOrder(order),
+      loggedHours: unbilled.reduce((s, e) => s + Number(e.hours || 0), 0),
+      adjustedHours: Number(adjustedHours || 0),
+      note: note.trim(),
+      entryIds: unbilled.map((e) => e.id),
+      billCount: includeBil ? order.billCount : 0,
+      billRate: includeBil ? billRateFor(order) : 0,
+      // Inköpsrader med sitt eget påslag, sparade permanent i underlaget.
+      purchases: purchaseRecords,
+      purchaseIds: purchaseRecords.map((r) => r.purchaseId),
+      fixedPrices,
+    };
+    setState({
+      ...state,
+      invoiceBasis: [...invoiceBasis, basis],
+      billableTimeEntries: timeEntries.map((e) =>
+        unbilled.find((u) => u.id === e.id) ? { ...e, invoicedInBasisId: basisId } : e
+      ),
+      billablePurchases: purchases.map((p) =>
+        consumedPurchaseIds.has(p.id) ? { ...p, invoicedInBasisId: basisId } : p
+      ),
+      billableOrders: state.billableOrders.map((o) =>
+        o.id === order.id
+          ? {
+              ...o,
+              billInvoicedInBasisId: includeBil ? basisId : o.billInvoicedInBasisId,
+              fixedPrices: (o.fixedPrices || []).map((f) =>
+                fixedPrices.some((x) => x.id === f.id) ? { ...f, invoicedInBasisId: basisId } : f
+              ),
+            }
+          : o
+      ),
+    });
+    notify("Faktureringsunderlag sparat");
+  };
+
+  // Ett sparat underlag är låst. Blev det fel ångras hela underlaget med en orsak.
+  // Tid, bil, inköp och fasta priser blir då ofakturerade igen, och det ångrade
+  // underlaget sparas på ordern (angradeUnderlag) så att det går att följa upp.
+  const undoBasis = (basis, reason) => {
+    const orsak = (reason || "").trim();
+    if (!orsak || !invoiceBasis.some((b) => b.id === basis.id)) return;
+    const datum = todayISO();
+    const av = actor || "Okänd";
+    const free = (x) => (x.invoicedInBasisId === basis.id ? { ...x, invoicedInBasisId: null } : x);
+    const summa = `${fmtNum(basis.adjustedHours || 0, 2)} h, ${basisTotal(basis).toLocaleString("sv-SE")} kr`;
+    setState({
+      ...state,
+      invoiceBasis: invoiceBasis.filter((b) => b.id !== basis.id),
+      billableTimeEntries: timeEntries.map(free),
+      billablePurchases: purchases.map(free),
+      billableOrders: state.billableOrders.map((o) =>
+        o.id === basis.orderId
+          ? {
+              ...o,
+              billInvoicedInBasisId: o.billInvoicedInBasisId === basis.id ? null : o.billInvoicedInBasisId,
+              fixedPrices: (o.fixedPrices || []).map(free),
+              angradeUnderlag: [...(o.angradeUnderlag || []), { ...basis, angrat: { datum, av, orsak } }],
+              logg: [...(o.logg || []), { datum, av, handelse: `Underlag från ${fmtDateFull(basis.createdAt)} ångrat (${summa})`, kommentar: orsak }],
+            }
+          : o
+      ),
+    });
+    notify("Underlaget är ångrat och går att fakturera på nytt");
+  };
+
+  return {
+    entriesFor,
+    loggedHours,
+    unbilledHours,
+    invoicedHours,
+    purchasesFor,
+    unbilledPurchases,
+    purchaseCost,
+    unbilledPurchaseCost,
+    unbilledFixedAmount,
+    unbilledBil,
+    unbilledBilAmount,
+    knownSuppliers,
+    markupPctFor,
+    // rateFor(order) — timpriset för den ordern. (Tidigare pekade den här på
+    // den råa modulfunktionen som förväntar sig andra argument, vilket gav 0
+    // kr/h i förhandsvisningarna. Nu används per-order-varianten.)
+    rateFor: rateForOrder,
+    billRateFor,
+    addOrder,
+    cancelOrder,
+    setOrderStatus,
+    updateBillCount,
+    addTimeEntry,
+    updateTimeEntry,
+    removeTimeEntry,
+    addPurchase,
+    removePurchase,
+    createBasis,
+    undoBasis,
+  };
+}
+
+// Sant när ordern har tid som redan ligger i ett faktureringsunderlag.
+export const harFaktureradTid = (billing, orderId) =>
+  billing.invoicedHours(orderId) > 0 ||
+  billing.entriesFor(orderId).some((e) => e.invoicedInBasisId && Number(e.hours) > 0);
+
+export const avrundaTimmar = (h) => Math.round(h * 100) / 100;
+
+/* ------------------------------ beloppsberäkning (underlag) ------------------------------ */
+
+// Delbeloppen i ett faktureringsunderlag räknas på ett enda ställe så att
+// skärmvy, PDF och nyckeltal alltid är överens.
+export const basisHoursAmount = (b) => Number(b.adjustedHours || 0) * Number(b.rate || 0);
+export const basisBilAmount = (b) => Number(b.billCount || 0) * Number(b.billRate || 0);
+export const basisPurchaseAmount = (b) => (b.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
+export const basisFixedAmount = (b) => (b.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0);
+export const basisTotal = (b) => basisHoursAmount(b) + basisBilAmount(b) + basisPurchaseAmount(b) + basisFixedAmount(b);

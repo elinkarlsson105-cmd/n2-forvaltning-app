@@ -1,0 +1,329 @@
+import { useState } from "react";
+import { supabase } from "./lib/supabaseClient";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import { N2_LOGO_BASE64, N2_LOGO_ASPECT } from "./logga.js";
+import { fmtDate } from "./datum.js";
+import {
+  tidradDatum,
+  sorteraTidrader,
+  basisHoursAmount,
+  basisBilAmount,
+  basisTotal,
+} from "./underlag.js";
+import { S } from "./utseende.js";
+
+/* ------------------------------ pdf-generering (faktureringsunderlag) ------------------------------ */
+
+function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
+  const hoursAmount = basisHoursAmount(basis);
+  const bilAmount = basisBilAmount(basis);
+  const amount = basisTotal(basis);
+  const basisEntries = sorteraTidrader(entries || []);
+
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const marginX = 48;
+  const pageWidth = 595;
+  let y = 56;
+
+  // Logga (full logga, korrekt bildförhållande) + rubrik
+  const logoW = 130;
+  const logoH = logoW / N2_LOGO_ASPECT;
+  doc.addImage(N2_LOGO_BASE64, "PNG", marginX, y - 30, logoW, logoH);
+
+  doc.setTextColor(28, 35, 33);
+  doc.setFontSize(17);
+  doc.setFont("helvetica", "bold");
+  doc.text("Faktureringsunderlag", marginX + logoW + 18, y - 6);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(92, 89, 78);
+  doc.text(`Skapat ${fmtDate(basis.createdAt)} av ${basis.createdBy}`, marginX + logoW + 18, y + 7);
+
+  y += 44;
+  doc.setDrawColor(201, 196, 183);
+  doc.line(marginX, y, pageWidth - marginX, y);
+  y += 24;
+
+  const metaCol = (label, value, x) => {
+    doc.setFontSize(8.5);
+    doc.setTextColor(92, 89, 78);
+    doc.text(label.toUpperCase(), x, y);
+    doc.setFontSize(11.5);
+    doc.setTextColor(28, 35, 33);
+    doc.setFont("helvetica", "bold");
+    doc.text(String(value), x, y + 15);
+    doc.setFont("helvetica", "normal");
+  };
+  metaCol("Fastighet", propertyName, marginX);
+  metaCol("Ordernummer", `#${order.orderNumber}`, marginX + 210);
+  metaCol("Ärende/order", order.title, marginX + 330);
+
+  y += 32;
+  if (propertyAddress) {
+    doc.setFontSize(9.5);
+    doc.setTextColor(92, 89, 78);
+    doc.text(propertyAddress, marginX, y);
+    y += 16;
+  }
+
+  if (order.description) {
+    const descLines = doc.splitTextToSize(order.description, pageWidth - marginX * 2);
+    doc.setFontSize(9.5);
+    doc.setTextColor(28, 35, 33);
+    doc.text(descLines, marginX, y);
+    y += descLines.length * 12 + 8;
+  }
+
+  y += 12;
+
+  const rows = [];
+  (basis.fixedPrices || []).forEach((f) => {
+    const kr = `${Number(f.price || 0).toLocaleString("sv-SE")} kr`;
+    rows.push([`${f.text || order.title}, fast pris exkl. moms`, "1 st", kr, kr]);
+  });
+  if (Number(basis.adjustedHours || 0) > 0 || Number(basis.loggedHours || 0) > 0) {
+    rows.push([
+      `${order.title}${basis.note ? ` — ${basis.note}` : ""}`,
+      `${basis.adjustedHours} h`,
+      `${basis.rate} kr/h`,
+      `${hoursAmount.toLocaleString("sv-SE")} kr`,
+    ]);
+  }
+  if (basis.billCount > 0) {
+    rows.push(["Bil", `${basis.billCount} st`, `${basis.billRate} kr/st`, `${bilAmount.toLocaleString("sv-SE")} kr`]);
+  }
+  (basis.purchases || []).forEach((p) => {
+    const label = [p.article || "Inköp", p.supplier ? `(${p.supplier})` : "", p.note ? `— ${p.note}` : ""]
+      .filter(Boolean)
+      .join(" ");
+    const priceCol = p.markup
+      ? `${p.basePrice.toLocaleString("sv-SE")} kr +${p.markupPct} %`
+      : `${p.basePrice.toLocaleString("sv-SE")} kr`;
+    rows.push([label, "1 st", priceCol, `${Number(p.amount || 0).toLocaleString("sv-SE")} kr`]);
+  });
+  if (rows.length === 0) {
+    rows.push([order.title, "—", "—", "0 kr"]);
+  }
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    head: [["Beskrivning", "Antal", "Pris", "Summa"]],
+    body: rows,
+    styles: { font: "helvetica", fontSize: 10, textColor: [28, 35, 33], cellPadding: 8 },
+    headStyles: { fillColor: [255, 255, 255], textColor: [92, 89, 78], fontStyle: "bold", lineWidth: { bottom: 1 }, lineColor: [28, 35, 33] },
+    theme: "plain",
+  });
+
+  let afterTableY = doc.lastAutoTable.finalY + 24;
+  doc.setFontSize(13);
+  doc.setFont("helvetica", "bold");
+  doc.text(`Totalt: ${amount.toLocaleString("sv-SE")} kr`, pageWidth - marginX, afterTableY, { align: "right" });
+  afterTableY += 16;
+
+  if (basis.loggedHours !== basis.adjustedHours) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(92, 89, 78);
+    doc.text(
+      `(Loggad tid var ${basis.loggedHours} h, justerad till ${basis.adjustedHours} h.)`,
+      marginX,
+      afterTableY + 8
+    );
+    afterTableY += 20;
+  }
+
+  if (basisEntries.length > 0) {
+    doc.setFontSize(11);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(28, 35, 33);
+    doc.text("Specificerade tidrader", marginX, afterTableY + 26);
+
+    autoTable(doc, {
+      startY: afterTableY + 36,
+      margin: { left: marginX, right: marginX },
+      head: [["Datum", "Timmar", "Anteckning", "Registrerad av"]],
+      body: basisEntries.map((e) => [tidradDatum(e), `${e.hours} h`, e.note || "—", e.registeredBy || "—"]),
+      styles: { font: "helvetica", fontSize: 9.5, textColor: [28, 35, 33], cellPadding: 6 },
+      headStyles: { fillColor: [255, 255, 255], textColor: [92, 89, 78], fontStyle: "bold", lineWidth: { bottom: 1 }, lineColor: [201, 196, 183] },
+      theme: "plain",
+    });
+  }
+
+  return doc;
+}
+
+function basisPdfFilename(basis, order) {
+  return `faktureringsunderlag-order-${order.orderNumber}-${basis.createdAt}.pdf`;
+}
+
+export function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, onClose, notify }) {
+  const [sending, setSending] = useState(false);
+  const hoursAmount = basisHoursAmount(basis);
+  const bilAmount = basisBilAmount(basis);
+  const amount = basisTotal(basis);
+  const showHoursRow = Number(basis.adjustedHours || 0) > 0 || Number(basis.loggedHours || 0) > 0;
+
+  const downloadPdf = () => {
+    const doc = buildBasisPdf(basis, order, propertyName, propertyAddress, entries);
+    doc.save(basisPdfFilename(basis, order));
+  };
+
+  const sendByEmail = async () => {
+    setSending(true);
+    try {
+      const doc = buildBasisPdf(basis, order, propertyName, propertyAddress, entries);
+      const pdfBase64 = doc.output("datauristring").split(",")[1];
+      const filename = basisPdfFilename(basis, order);
+      const { data, error } = await supabase.functions.invoke("send-invoice-email", {
+        body: {
+          subject: `Faktureringsunderlag — order #${order.orderNumber} — ${propertyName}`,
+          filename,
+          pdfBase64,
+        },
+      });
+      if (error || data?.error) {
+        throw new Error(error?.message || data?.error || "Okänt fel");
+      }
+      notify?.("Faktureringsunderlag skickat via e-post");
+    } catch (err) {
+      console.error("Kunde inte skicka e-post:", err);
+      notify?.("Kunde inte skicka e-post — kontrollera serverfunktionen och försök igen");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div style={{ animation: "fk-rise .25s ease" }}>
+      <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap" }} className="fk-no-print">
+        <button onClick={onClose} style={S.linkBtn}>‹ Tillbaka</button>
+        <button onClick={downloadPdf} style={S.primaryBtn} className="fk-btn">
+          Ladda ner PDF
+        </button>
+        <button onClick={() => window.print()} style={S.secondaryBtn} className="fk-btn">
+          Skriv ut
+        </button>
+        <button onClick={sendByEmail} style={S.primaryBtnSmall} className="fk-btn" disabled={sending}>
+          {sending ? "Skickar…" : "Skicka via e-post"}
+        </button>
+      </div>
+
+      <div className="fk-print-area" style={S.invoiceDoc}>
+        <div style={S.invoiceHeader}>
+          <img src="/n2-logo-full.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.invoiceLogo} />
+          <div>
+            <div style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 26, fontWeight: 600 }}>Faktureringsunderlag</div>
+            <div style={S.rowSub}>Skapat {fmtDate(basis.createdAt)} av {basis.createdBy}</div>
+          </div>
+        </div>
+
+        <div style={S.invoiceMetaGrid}>
+          <div>
+            <div style={S.invoiceMetaLabel}>Fastighet</div>
+            <div style={S.invoiceMetaValue}>{propertyName}</div>
+          </div>
+          <div>
+            <div style={S.invoiceMetaLabel}>Ordernummer</div>
+            <div style={S.invoiceMetaValue}>#{order.orderNumber}</div>
+          </div>
+          <div>
+            <div style={S.invoiceMetaLabel}>Ärende/order</div>
+            <div style={S.invoiceMetaValue}>{order.title}</div>
+          </div>
+        </div>
+
+        {propertyAddress && <div style={{ ...S.rowSub, marginTop: -10, marginBottom: 14 }}>{propertyAddress}</div>}
+        {order.description && <div style={{ ...S.rowSub, marginBottom: 18 }}>{order.description}</div>}
+
+        <table style={S.invoiceTable}>
+          <thead>
+            <tr>
+              <th style={S.invoiceTh}>Beskrivning</th>
+              <th style={S.invoiceTh}>Antal</th>
+              <th style={S.invoiceTh}>Pris</th>
+              <th style={S.invoiceTh}>Summa</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(basis.fixedPrices || []).map((f) => (
+              <tr key={f.id}>
+                <td style={S.invoiceTd}>{f.text || order.title}, fast pris exkl. moms</td>
+                <td style={S.invoiceTd}>1 st</td>
+                <td style={S.invoiceTd}>{Number(f.price || 0).toLocaleString("sv-SE")} kr</td>
+                <td style={S.invoiceTd}>{Number(f.price || 0).toLocaleString("sv-SE")} kr</td>
+              </tr>
+            ))}
+            {showHoursRow && (
+              <tr>
+                <td style={S.invoiceTd}>{order.title}{basis.note ? ` — ${basis.note}` : ""}</td>
+                <td style={S.invoiceTd}>{basis.adjustedHours} h</td>
+                <td style={S.invoiceTd}>{basis.rate} kr/h</td>
+                <td style={S.invoiceTd}>{hoursAmount.toLocaleString("sv-SE")} kr</td>
+              </tr>
+            )}
+            {basis.billCount > 0 && (
+              <tr>
+                <td style={S.invoiceTd}>Bil</td>
+                <td style={S.invoiceTd}>{basis.billCount} st</td>
+                <td style={S.invoiceTd}>{basis.billRate} kr/st</td>
+                <td style={S.invoiceTd}>{bilAmount.toLocaleString("sv-SE")} kr</td>
+              </tr>
+            )}
+            {(basis.purchases || []).map((p) => (
+              <tr key={p.id}>
+                <td style={S.invoiceTd}>
+                  {p.article || "Inköp"}
+                  {p.supplier ? ` · ${p.supplier}` : ""}
+                  {p.note ? ` — ${p.note}` : ""}
+                </td>
+                <td style={S.invoiceTd}>1 st</td>
+                <td style={S.invoiceTd}>
+                  {p.basePrice.toLocaleString("sv-SE")} kr
+                  {p.markup ? ` + ${p.markupPct} %` : " (utan påslag)"}
+                </td>
+                <td style={S.invoiceTd}>{Number(p.amount || 0).toLocaleString("sv-SE")} kr</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <div style={S.invoiceTotal}>Totalt: {amount.toLocaleString("sv-SE")} kr</div>
+
+        {basis.loggedHours !== basis.adjustedHours && (
+          <div style={{ ...S.rowSub, marginTop: 10 }}>
+            (Loggad tid var {basis.loggedHours} h, justerad till {basis.adjustedHours} h.)
+          </div>
+        )}
+
+        {(entries || []).length > 0 && (
+          <>
+            <div style={{ ...S.invoiceMetaLabel, marginTop: 26, marginBottom: 10 }}>Specificerade tidrader</div>
+            <table style={S.invoiceTable}>
+              <thead>
+                <tr>
+                  <th style={S.invoiceTh}>Datum</th>
+                  <th style={S.invoiceTh}>Timmar</th>
+                  <th style={S.invoiceTh}>Anteckning</th>
+                  <th style={S.invoiceTh}>Registrerad av</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorteraTidrader(entries)
+                  .map((e) => (
+                    <tr key={e.id}>
+                      <td style={S.invoiceTd}>{tidradDatum(e)}</td>
+                      <td style={S.invoiceTd}>{e.hours} h</td>
+                      <td style={S.invoiceTd}>{e.note || "—"}</td>
+                      <td style={S.invoiceTd}>{e.registeredBy || "—"}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

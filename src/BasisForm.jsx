@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { S } from "./utseende.js";
 
-export function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purchases = [], fixedAmount = 0, markupPct = 10, onSubmit }) {
-  const [hours, setHours] = useState(suggestedHours);
+export function BasisForm({ suggestedHours, timRader = [], bilRader = [], purchases = [], fixedAmount = 0, markupPct = 10, onSubmit }) {
+  // Har tiden loggats både före och efter en prisändring fylls timmarna i per pris.
+  const flera = timRader.length > 1;
+  const [timmar, setTimmar] = useState(() => (flera ? timRader.map((r) => r.antal) : [suggestedHours]));
   const [note, setNote] = useState("");
   // En rad per ej fakturerat inköp. Default: ta med, fullt pris, påslag på.
   const [purchaseRows, setPurchaseRows] = useState(() =>
@@ -27,7 +29,9 @@ export function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purc
 
   const includedRows = purchaseRows.filter((r) => r.include);
   const purchaseSum = includedRows.reduce((s, r) => s + lineAmount(r), 0);
-  const hoursNum = Number(hours) || 0;
+  const hoursNum = timmar.reduce((s, h) => s + (Number(h) || 0), 0);
+  const includesBil = bilRader.length > 0;
+  const bilSumma = bilRader.reduce((s, r) => s + r.antal * r.rate, 0);
 
   const submit = (e) => {
     e.preventDefault();
@@ -38,7 +42,7 @@ export function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purc
     }));
     // Måste finnas något att fakturera: tid, bil, fast pris eller minst ett inköp.
     if (hoursNum <= 0 && !includesBil && fixedAmount <= 0 && purchaseLines.length === 0) return;
-    onSubmit(hoursNum, note, purchaseLines);
+    onSubmit(hoursNum, note, purchaseLines, flera ? timmar.map((h) => Number(h) || 0) : null);
   };
 
   return (
@@ -47,6 +51,11 @@ export function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purc
         Timmar att fakturera just nu är föreslaget till {suggestedHours} h utifrån ej fakturerade tidrader.
         Justera vid behov, t.ex. för avrundning eller avdrag. Underlaget låses när det sparas.
       </div>
+      {flera && (
+        <div style={{ ...S.rowSub, color: "#2F6B47" }}>
+          Priset har ändrats sedan den första tiden loggades. Varje tidrad får priset som gällde den dagen.
+        </div>
+      )}
       {fixedAmount > 0 && (
         <div style={{ ...S.rowSub, color: "#2F6B47" }}>
           Fast pris {fixedAmount.toLocaleString("sv-SE")} kr exkl. moms läggs automatiskt till i detta underlag, utan påslag.
@@ -54,13 +63,14 @@ export function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purc
       )}
       {includesBil && (
         <div style={{ ...S.rowSub, color: "#2F6B47" }}>
-          Bil: {bilCount} st á {bilRate} kr läggs automatiskt till i detta underlag
-          ({(bilCount * bilRate).toLocaleString("sv-SE")} kr).
+          Bil: {bilRader.map((r) => `${r.antal} st á ${r.rate} kr`).join(" och ")} läggs automatiskt till i detta underlag
+          ({bilSumma.toLocaleString("sv-SE")} kr).
         </div>
       )}
       <div style={S.formRow} className="fk-form-row">
-        <label style={S.label}>
-          Timmar till underlag
+        {timmar.map((hours, i) => (
+        <label key={i} style={S.label}>
+          {flera ? `Timmar à ${timRader[i].rate} kr/h` : "Timmar till underlag"}
           <input
             className="fk-input"
             style={S.input}
@@ -68,9 +78,10 @@ export function BasisForm({ suggestedHours, includesBil, bilCount, bilRate, purc
             step="0.25"
             min="0"
             value={hours}
-            onChange={(e) => setHours(e.target.value)}
+            onChange={(e) => setTimmar((t) => t.map((h, n) => (n === i ? e.target.value : h)))}
           />
         </label>
+        ))}
         <label style={S.label}>
           Kommentar (valfritt)
           <input className="fk-input" style={S.input} value={note} onChange={(e) => setNote(e.target.value)} placeholder="t.ex. avrundat till hel timme" />

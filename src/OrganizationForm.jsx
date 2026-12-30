@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { CONTACT_ROLES, AVTALSNIVAER } from "./konstanter.js";
 import { uid } from "./hjalp.js";
+import { todayISO, fmtDateFull } from "./datum.js";
+import { sammaPriser, nyaPriserFran, prisHistorik } from "./priser.js";
 import { S } from "./utseende.js";
 
 /* ------------------------------ förening (avtalspart) ------------------------------ */
@@ -18,6 +20,14 @@ export function OrganizationForm({ initial, onSubmit, onCancel }) {
   const [faRate, setFaRate] = useState(initial?.rates?.FA ?? "");
   const [tekRate, setTekRate] = useState(initial?.rates?.TEK ?? "");
   const [bilRate, setBilRate] = useState(initial?.rates?.BIL ?? "");
+  const rates = { FA: Number(faRate) || 0, TEK: Number(tekRate) || 0, BIL: Number(bilRate) || 0 };
+  // Ändras ett pris som redan används väljer man från vilken dag det nya gäller.
+  // Är de inskrivna priserna framtida är det troligast att man rättar just dem.
+  const harPris = !!initial && Object.values(initial.rates || {}).some((v) => Number(v) > 0);
+  const prisAndrat = harPris && !sammaPriser(initial.rates, rates);
+  const [prisFran, setPrisFran] = useState(todayISO());
+  const [rattaPris, setRattaPris] = useState((initial?.prisFran || "") > todayISO());
+  const historik = harPris ? prisHistorik(initial) : [];
   // Materialpåslag på inköp (%). Tomt fält tolkas som standard 10 %.
   const [purchaseMarkup, setPurchaseMarkup] = useState(
     initial && initial.purchaseMarkupPct != null ? String(initial.purchaseMarkupPct) : ""
@@ -76,7 +86,7 @@ export function OrganizationForm({ initial, onSubmit, onCancel }) {
       antalBoende: Number(antalBoende) || 0,
       notes: notes.trim(),
       contacts: contacts.filter((c) => c.name.trim() || c.phone.trim() || c.email.trim()),
-      rates: { FA: Number(faRate) || 0, TEK: Number(tekRate) || 0, BIL: Number(bilRate) || 0 },
+      ...(prisAndrat && !rattaPris ? nyaPriserFran(initial, rates, prisFran) : { rates }),
       purchaseMarkupPct: purchaseMarkup.trim() === "" ? 10 : Number(purchaseMarkup) || 0,
     });
   };
@@ -155,7 +165,7 @@ export function OrganizationForm({ initial, onSubmit, onCancel }) {
         <div style={{ ...S.label, marginBottom: 8 }}>Timpriser och ersättning</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Priserna hämtas härifrån när du prissätter tilläggstjänster och felanmälningar
-          i Debitering. Ändrar du dem gäller de framåt — redan skapade underlag räknas inte om.
+          i Debitering. Arbetet får priset som gällde den dag det gjordes. Redan skapade underlag räknas inte om.
         </div>
         <div style={S.formRow} className="fk-form-row">
           <label style={S.label}>
@@ -179,6 +189,33 @@ export function OrganizationForm({ initial, onSubmit, onCancel }) {
             <span style={S.hint}>Pålägg när inköp faktureras. Tomt = 10 %.</span>
           </label>
         </div>
+        {prisAndrat && (
+          <div style={{ marginTop: 12 }}>
+            <div style={{ ...S.label, marginBottom: 8 }}>Du har ändrat ett pris. Vad gäller?</div>
+            <label style={{ ...S.checkRow, marginBottom: 6 }}>
+              <input type="radio" name="prisandring" style={S.checkbox} checked={!rattaPris} onChange={() => setRattaPris(false)} />
+              Nytt pris från ett datum
+            </label>
+            {!rattaPris && (
+              <label style={{ ...S.label, maxWidth: 260, margin: "0 0 10px 24px" }}>
+                Gäller från
+                <input className="fk-input" style={S.input} type="date" value={prisFran} onChange={(e) => setPrisFran(e.target.value)} required />
+                <span style={S.hint}>Arbete före den dagen faktureras med det gamla priset.</span>
+              </label>
+            )}
+            <label style={S.checkRow}>
+              <input type="radio" name="prisandring" style={S.checkbox} checked={rattaPris} onChange={() => setRattaPris(true)} />
+              {initial.prisFran ? `Rättning av priset som gäller från ${fmtDateFull(initial.prisFran)}` : "Rättning, gäller även arbete som redan är gjort"}
+            </label>
+          </div>
+        )}
+        {historik.length > 1 && (
+          <div style={{ ...S.rowSub, marginTop: 12 }}>
+            {historik.map((p) => (
+              <div key={p.nyckel}>{p.nar}: {p.text}</div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>

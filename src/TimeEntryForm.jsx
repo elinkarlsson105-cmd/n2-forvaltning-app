@@ -3,7 +3,7 @@ import { todayISO } from "./datum.js";
 import { S } from "./utseende.js";
 
 // bilPaOrder: bilar som ligger direkt på ordern och kan flyttas till den här tidraden.
-export function TimeEntryForm({ initial, bilRate, bilPaOrder = 0, onSubmit, onCancel }) {
+export function TimeEntryForm({ initial, bilRateVid, bilPaOrder = 0, onSubmit, onCancel }) {
   const [date, setDate] = useState(initial?.date || todayISO());
   // Övrig tid: strötid som inte hör till ett visst datum. Sparas med tomt datum.
   const [ovrigTid, setOvrigTid] = useState(!!initial && !initial.date);
@@ -55,7 +55,7 @@ export function TimeEntryForm({ initial, bilRate, bilPaOrder = 0, onSubmit, onCa
       <div style={S.bilRow}>
         <label style={S.checkRow}>
           <input type="checkbox" checked={bil > 0} onChange={(e) => setBil(e.target.checked ? Math.max(1, bilPaOrder) : 0)} style={S.checkbox} />
-          Bil vid besöket ({bilRate} kr/st)
+          Bil vid besöket ({bilRateVid(ovrigTid ? "" : date)} kr/st)
         </label>
         {bil > 0 && (
           <div style={S.bilStepper}>

@@ -8,6 +8,6 @@ Alla filer ligger direkt i mappen `src`, så att de går att ladda upp på samma
 - **En order:** `ArendeQueue.jsx` (listan i Felanmälan och Tilläggstjänster), `OrderDetail.jsx`, `TidText.jsx`, `TimeEntryForm.jsx`, `PurchaseEntryForm.jsx`, `BasisForm.jsx`, `Underlag.jsx` (PDF och mejl)
 - **Förening:** `OrganizationForm.jsx`, `Dokument.jsx`, `TaBortForening.jsx`
 - **Driftrapport:** `DriftrapportDel.jsx`, `DriftGuide.jsx`, `Driftrapporter.jsx`, `UtilityReportForm.jsx`, `DriftAnalysVy.jsx`, `DriftRapportVy.jsx`, `GraddagarPanel.jsx`, `FlerarsMatris.jsx`, `MatarePanel.jsx`, `HistorikPanel.jsx`, `rapporter.js`, `analys.js`, `filer.js` (PDF och Excel)
-- **Beräkningar och sparning:** `sparning.js` (Supabase), `data.js`, `underlag.js`, `checklistor.js`, `energi.js`, `matare.js`, `datum.js`, `hjalp.js`, `konstanter.js`, `logga.js`, `pdfTypsnitt.js`
+- **Beräkningar och sparning:** `sparning.js` (Supabase), `data.js`, `underlag.js`, `checklistor.js`, `priser.js` (priser och från när de gäller), `energi.js`, `matare.js`, `datum.js`, `hjalp.js`, `konstanter.js`, `logga.js`, `pdfTypsnitt.js`
 
 Tillsyner är en egen app i `public/besiktning.html`.

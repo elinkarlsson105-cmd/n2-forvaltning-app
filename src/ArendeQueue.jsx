@@ -101,6 +101,9 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
         markupPct={billing.markupPctFor(openOrder)}
         rate={billing.rateFor(openOrder)}
         bilRate={billing.billRateFor(openOrder)}
+        bilRateVid={(datum) => billing.billRateFor(openOrder, datum || undefined)}
+        timRader={billing.unbilledTimRader(openOrder)}
+        bilRader={billing.unbilledBilRader(openOrder)}
         onUpdateBillCount={canStillEdit ? (count) => billing.updateBillCount(openOrder, count) : undefined}
         onBack={() => setOpenOrderId(null)}
         onAddEntry={(payload) => billing.addTimeEntry(openOrder, payload)}
@@ -129,7 +132,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
             ? (reason) => billing.setOrderStatus(openOrder, "Pågår", reason)
             : undefined
         }
-        onCreateBasis={(hours, note, purchaseLines) => billing.createBasis(openOrder, hours, note, purchaseLines)}
+        onCreateBasis={(...args) => billing.createBasis(openOrder, ...args)}
         onPrintBasis={(basis) => setPrintingBasis({ basis, order: openOrder, entries: billing.entriesFor(openOrder.id).filter((e) => (basis.entryIds || []).includes(e.id)) })}
       />
     );
@@ -288,7 +291,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
           {sortOrders(pending, sortBy, (o) => ({
             date: o.reportedDate,
             hours: billing.loggedHours(o.id),
-            amount: billing.loggedHours(o.id) * billing.rateFor(o) + (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0),
+            amount: billing.loggedAmount(o) + (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0),
           })).map(orderRow)}
         </div>
       )}
@@ -307,7 +310,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
               {sortOrders(handled, sortBy, (o) => ({
                 date: o.cancelled ? o.cancelledAt : o.completedAt,
                 hours: billing.loggedHours(o.id),
-                amount: billing.loggedHours(o.id) * billing.rateFor(o) + (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0),
+                amount: billing.loggedAmount(o) + (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0),
               })).map(orderRow)}
             </div>
           )}

@@ -4,6 +4,9 @@ import {
   sorteraTidrader,
   harFaktureradTid,
   avrundaTimmar,
+  basisHoursAmount,
+  basisLoggedAmount,
+  basisBilAmount,
   basisPurchaseAmount,
   basisFixedAmount,
   basisTotal,
@@ -59,7 +62,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
 
   const totalUnbilled = filteredOrders.reduce((s, o) => s + billing.unbilledHours(o.id), 0);
   const totalUnbilledAmount = filteredOrders.reduce(
-    (s, o) => s + billing.unbilledHours(o.id) * billing.rateFor(o),
+    (s, o) => s + billing.unbilledHoursAmount(o),
     0
   );
   // Inköp som ännu inte tagits med i något underlag (exkl. påslag) — en egen
@@ -77,10 +80,10 @@ export function Debitering({ state, scopedProps, billing, notify }) {
   const debiteringsgrad = totalLogged > 0 ? Math.round((totalInvoiced / totalLogged) * 1000) / 10 : null;
   const filterActive = filterType !== "alla" || filterCategory !== "alla" || filterProperty !== "alla";
 
-  const loggedAmountKr = filteredBasis.reduce((s, b) => s + Number(b.loggedHours || 0) * Number(b.rate || 0), 0);
-  const invoicedAmountKr = filteredBasis.reduce((s, b) => s + Number(b.adjustedHours || 0) * Number(b.rate || 0), 0);
+  const loggedAmountKr = filteredBasis.reduce((s, b) => s + basisLoggedAmount(b), 0);
+  const invoicedAmountKr = filteredBasis.reduce((s, b) => s + basisHoursAmount(b), 0);
   const writtenOffAmountKr = Math.max(0, loggedAmountKr - invoicedAmountKr);
-  const bilTotalKr = filteredBasis.reduce((s, b) => s + Number(b.billCount || 0) * Number(b.billRate || 0), 0);
+  const bilTotalKr = filteredBasis.reduce((s, b) => s + basisBilAmount(b), 0);
   // Fakturerade inköp inkl. påslag, summerat över underlagen i urvalet.
   const purchaseTotalKr = filteredBasis.reduce((s, b) => s + basisPurchaseAmount(b), 0);
 
@@ -124,6 +127,9 @@ export function Debitering({ state, scopedProps, billing, notify }) {
         markupPct={billing.markupPctFor(openOrder)}
         rate={billing.rateFor(openOrder)}
         bilRate={billing.billRateFor(openOrder)}
+        bilRateVid={(datum) => billing.billRateFor(openOrder, datum || undefined)}
+        timRader={billing.unbilledTimRader(openOrder)}
+        bilRader={billing.unbilledBilRader(openOrder)}
         onUpdateBillCount={(count) => billing.updateBillCount(openOrder, count)}
         allowInvoicing
         onBack={() => setOpenOrderId(null)}
@@ -133,7 +139,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
         onRemovePurchase={billing.removePurchase}
         onReopen={(reason) => billing.setOrderStatus(openOrder, "Pågår", reason)}
-        onCreateBasis={(hours, note, purchaseLines) => billing.createBasis(openOrder, hours, note, purchaseLines)}
+        onCreateBasis={(...args) => billing.createBasis(openOrder, ...args)}
         onUndoBasis={billing.undoBasis}
         onPrintBasis={(basis) => setPrintingBasis({ basis, order: openOrder, entries: billing.entriesFor(openOrder.id).filter((e) => (basis.entryIds || []).includes(e.id)) })}
       />
@@ -310,7 +316,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
           {sortOrders(toInvoice, sortBy, (o) => ({
             date: o.completedAt,
             hours: billing.loggedHours(o.id),
-            amount: billing.unbilledHours(o.id) * billing.rateFor(o) + billing.unbilledPurchaseCost(o.id) + billing.unbilledFixedAmount(o.id) + billing.unbilledBilAmount(o.id),
+            amount: billing.unbilledHoursAmount(o) + billing.unbilledPurchaseCost(o.id) + billing.unbilledFixedAmount(o.id) + billing.unbilledBilAmount(o.id),
           })).map((o) => (
             <DebiteringOrderCard
               key={o.id}
@@ -399,7 +405,7 @@ function DebiteringOrderCard({ order: o, billing, propertyName, isOpen, onToggle
   const unbilled = billing.unbilledHours(o.id);
   const unbilledPurchase = billing.unbilledPurchaseCost(o.id);
   const unbilledFixed = billing.unbilledFixedAmount(o.id);
-  const unbilledAmount = unbilled * billing.rateFor(o) + unbilledPurchase + unbilledFixed + billing.unbilledBilAmount(o.id);
+  const unbilledAmount = billing.unbilledHoursAmount(o) + unbilledPurchase + unbilledFixed + billing.unbilledBilAmount(o.id);
   return (
     <div style={{ ...S.issueCard, background: "#FFFDF3", borderColor: "#F0E4A8" }}>
       {/* Kompakt rad — klicka för att fälla ut detaljer och åtgärd. */}

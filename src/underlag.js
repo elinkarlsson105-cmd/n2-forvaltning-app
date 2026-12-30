@@ -1,6 +1,6 @@
 import { todayISO, fmtDate, fmtDateFull } from "./datum.js";
 import { uid, fmtNum } from "./hjalp.js";
-import { rateFor } from "./energi.js";
+import { rateFor } from "./priser.js";
 
 // Tidrader får sakna datum och visas då som "Övrig tid". De hamnar alltid sist,
 // oavsett om listan visar nyaste eller äldsta först.
@@ -53,9 +53,37 @@ export function createBillingActions(state, setState, actor, notify) {
   // Bilar som redan ligger i orderns underlag.
   const invoicedBil = (orderId) =>
     invoiceBasis.filter((b) => b.orderId === orderId).reduce((s, b) => s + Number(b.billCount || 0), 0);
+
+  // Tid och bil prissätts efter dagen då arbetet gjordes. Tid utan datum och
+  // generella bilar får priset den dag ordern klarmarkerades.
+  const prisdatum = (order, entry) => entry?.date || order?.completedAt || todayISO();
+  const samlaPerPris = (rader) => {
+    const grupper = new Map();
+    rader.forEach(({ rate, antal }) => grupper.set(rate, (grupper.get(rate) || 0) + antal));
+    return [...grupper].map(([rate, antal]) => ({ rate, antal }));
+  };
+  const timmarPerPris = (order, rader) =>
+    samlaPerPris(
+      sorteraTidrader(rader)
+        .filter((e) => Number(e.hours || 0) > 0)
+        .map((e) => ({ rate: rateForOrder(order, prisdatum(order, e)), antal: Number(e.hours) }))
+    );
+  const ofaktureradeRader = (orderId) => entriesFor(orderId).filter((e) => !e.invoicedInBasisId);
+  // Ofakturerad tid och bil, en rad per pris: [{ rate, antal }].
+  const unbilledTimRader = (order) => timmarPerPris(order, ofaktureradeRader(order.id));
+  const unbilledBilRader = (order) =>
+    samlaPerPris([
+      ...sorteraTidrader(ofaktureradeRader(order.id))
+        .filter((e) => Number(e.bil || 0) > 0)
+        .map((e) => ({ rate: billRateFor(order, prisdatum(order, e)), antal: Number(e.bil) })),
+      ...(ofaktureradOrderbil(order) > 0 ? [{ rate: billRateFor(order), antal: ofaktureradOrderbil(order) }] : []),
+    ]);
+  const summera = (rader) => rader.reduce((s, r) => s + r.antal * r.rate, 0);
+  const loggedAmount = (order) => summera(timmarPerPris(order, entriesFor(order.id)));
+  const unbilledHoursAmount = (order) => summera(unbilledTimRader(order));
   const unbilledBilAmount = (orderId) => {
-    const count = unbilledBil(orderId);
-    return count > 0 ? count * billRateFor(state.billableOrders.find((x) => x.id === orderId)) : 0;
+    const order = (state.billableOrders || []).find((x) => x.id === orderId);
+    return order ? summera(unbilledBilRader(order)) : 0;
   };
 
   // Tidigare inskrivna leverantörer, unika och sorterade — matar rullistan så
@@ -77,15 +105,15 @@ export function createBillingActions(state, setState, actor, notify) {
     return Number.isFinite(pct) ? pct : 10;
   };
 
-  // Timpriset kommer från föreningens avtal, om inte fastigheten har ett eget.
-  const rateForOrder = (order) => {
+  // Timpriset kommer från föreningens avtal och gäller den dag som anges.
+  const rateForOrder = (order, datum = prisdatum(order)) => {
     const property = state.properties.find((p) => p.id === order.propertyId);
-    return rateFor(state, property, order.priceCategory);
+    return rateFor(state, property, order.priceCategory, datum);
   };
 
-  const billRateFor = (order) => {
+  const billRateFor = (order, datum = prisdatum(order)) => {
     const property = state.properties.find((p) => p.id === order.propertyId);
-    return rateFor(state, property, "BIL");
+    return rateFor(state, property, "BIL", datum);
   };
 
   const addOrder = (type, payload) => {
@@ -215,7 +243,10 @@ export function createBillingActions(state, setState, actor, notify) {
   // purchaseLines: [{ id, basePrice, markup }] — de inköp som tas med i underlaget.
   // Priset kan ha justerats ned, och påslaget kan vara urbockat per rad. Default
   // är att alla ej fakturerade inköp tas med, till fullt pris, med påslag på.
-  const createBasis = (order, adjustedHours, note, purchaseLines = null) => {
+  // timmarPerRad: timmar att fakturera per pris, i samma ordning som unbilledTimRader.
+  const createBasis = (order, adjustedHours, note, purchaseLines = null, timmarPerRad = null) => {
+    const timRader = unbilledTimRader(order);
+    const bilRader = unbilledBilRader(order);
     const unbilled = entriesFor(order.id).filter((e) => !e.invoicedInBasisId);
     const orderbil = ofaktureradOrderbil(order);
     const bilar = orderbil + unbilled.reduce((s, e) => s + Number(e.bil || 0), 0);
@@ -260,13 +291,18 @@ export function createBillingActions(state, setState, actor, notify) {
       title: order.title,
       createdAt: todayISO(),
       createdBy: actor || "Okänd",
-      rate: rateForOrder(order),
+      rate: timRader.length > 0 ? timRader[timRader.length - 1].rate : rateForOrder(order),
       loggedHours: unbilled.reduce((s, e) => s + Number(e.hours || 0), 0),
       adjustedHours: Number(adjustedHours || 0),
       note: note.trim(),
       entryIds: unbilled.map((e) => e.id),
       billCount: bilar,
-      billRate: bilar > 0 ? billRateFor(order) : 0,
+      billRate: bilar > 0 ? bilRader[bilRader.length - 1].rate : 0,
+      // Bara när arbetet i underlaget har olika priser: en rad per pris.
+      ...(timRader.length > 1 && timmarPerRad
+        ? { timRader: timRader.map((r, i) => ({ rate: r.rate, logged: r.antal, hours: Number(timmarPerRad[i] || 0) })) }
+        : {}),
+      ...(bilRader.length > 1 ? { bilRader } : {}),
       // Så många av bilarna låg direkt på ordern, utan tidrad. Behövs när underlaget ångras.
       bilUtanTidrad: orderbil,
       // Inköpsrader med sitt eget påslag, sparade permanent i underlaget.
@@ -350,6 +386,10 @@ export function createBillingActions(state, setState, actor, notify) {
     bilUtanTidrad,
     invoicedBil,
     unbilledBilAmount,
+    unbilledTimRader,
+    unbilledBilRader,
+    unbilledHoursAmount,
+    loggedAmount,
     knownSuppliers,
     markupPctFor,
     // rateFor(order) — timpriset för den ordern. (Tidigare pekade den här på
@@ -385,8 +425,14 @@ export const avrundaTimmar = (h) => Math.round(h * 100) / 100;
 
 // Delbeloppen i ett faktureringsunderlag räknas på ett enda ställe så att
 // skärmvy, PDF och nyckeltal alltid är överens.
-export const basisHoursAmount = (b) => Number(b.adjustedHours || 0) * Number(b.rate || 0);
-export const basisBilAmount = (b) => Number(b.billCount || 0) * Number(b.billRate || 0);
+// Har arbetet i underlaget olika priser finns en rad per pris, annars en enda.
+export const basisTimRader = (b) =>
+  b.timRader || [{ rate: Number(b.rate || 0), logged: Number(b.loggedHours || 0), hours: Number(b.adjustedHours || 0) }];
+export const basisBilRader = (b) =>
+  b.bilRader || (Number(b.billCount || 0) > 0 ? [{ rate: Number(b.billRate || 0), antal: Number(b.billCount) }] : []);
+export const basisHoursAmount = (b) => basisTimRader(b).reduce((s, r) => s + r.hours * r.rate, 0);
+export const basisLoggedAmount = (b) => basisTimRader(b).reduce((s, r) => s + r.logged * r.rate, 0);
+export const basisBilAmount = (b) => basisBilRader(b).reduce((s, r) => s + r.antal * r.rate, 0);
 export const basisPurchaseAmount = (b) => (b.purchases || []).reduce((s, p) => s + Number(p.amount || 0), 0);
 export const basisFixedAmount = (b) => (b.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0);
 export const basisTotal = (b) => basisHoursAmount(b) + basisBilAmount(b) + basisPurchaseAmount(b) + basisFixedAmount(b);

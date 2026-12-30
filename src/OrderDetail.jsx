@@ -3,6 +3,9 @@ import { fmtDate } from "./datum.js";
 import {
   tidradDatum,
   avrundaTimmar,
+  basisTimRader,
+  basisBilRader,
+  basisBilAmount,
   basisPurchaseAmount,
   basisFixedAmount,
   basisTotal,
@@ -28,6 +31,9 @@ export function OrderDetail({
   markupPct = 10,
   rate,
   bilRate,
+  bilRateVid,
+  timRader,
+  bilRader,
   allowInvoicing,
   onBack,
   onAddEntry,
@@ -223,7 +229,7 @@ export function OrderDetail({
           )}
           {fakturerade.map((b) => (
             <div key={b.id} style={{ ...S.rowSub, marginBottom: 8 }}>
-              Bil {b.billCount} st redan med i underlaget från {fmtDate(b.createdAt)} ({b.billRate} kr/st), låst.
+              Bil {b.billCount} st redan med i underlaget från {fmtDate(b.createdAt)} ({basisBilRader(b).map((r) => r.rate).join(" och ")} kr/st), låst.
             </div>
           ))}
           {readOnly ? (
@@ -280,7 +286,7 @@ export function OrderDetail({
 
       {showEntryForm && canEditTime && (
         <TimeEntryForm
-          bilRate={bilRate}
+          bilRateVid={bilRateVid}
           bilPaOrder={nyaBilar}
           onSubmit={(payload) => {
             onAddEntry(payload);
@@ -297,7 +303,7 @@ export function OrderDetail({
             <TimeEntryForm
               key={e.id}
               initial={e}
-              bilRate={bilRate}
+              bilRateVid={bilRateVid}
               bilPaOrder={nyaBilar}
               onSubmit={(payload) => {
                 onUpdateEntry(e.id, payload);
@@ -414,14 +420,13 @@ export function OrderDetail({
       {allowInvoicing && showBasisForm && (
         <BasisForm
           suggestedHours={unbilledHours}
-          includesBil={bilarAttFakturera > 0}
-          bilCount={bilarAttFakturera}
-          bilRate={bilRate}
+          timRader={timRader}
+          bilRader={bilRader}
           purchases={unbilledPurchases}
           fixedAmount={unbilledFixed}
           markupPct={markupPct}
-          onSubmit={(hours, note, purchaseLines) => {
-            onCreateBasis(hours, note, purchaseLines);
+          onSubmit={(...args) => {
+            onCreateBasis(...args);
             setShowBasisForm(false);
           }}
         />
@@ -446,7 +451,7 @@ export function OrderDetail({
                   <div style={S.taskCardTitle}>Underlag {fmtDate(b.createdAt)}</div>
                   <div style={S.rowSub}>
                     Registrerat {b.loggedHours} h · av {b.createdBy}
-                    {b.billCount > 0 && ` · Bil ${b.billCount} st à ${b.billRate} kr`}
+                    {basisBilRader(b).map((r) => ` · Bil ${r.antal} st à ${r.rate} kr`)}
                     {(b.purchases || []).length > 0 &&
                       ` · ${b.purchases.length} inköp (${basisPurchaseAmount(b).toLocaleString("sv-SE")} kr)`}
                     {basisFixedAmount(b) > 0 && ` · Fast pris ${basisFixedAmount(b).toLocaleString("sv-SE")} kr`}
@@ -456,8 +461,8 @@ export function OrderDetail({
               </div>
               <div style={S.issueFooter}>
                   <span style={S.rowSub}>
-                    {b.adjustedHours} h × {b.rate} kr/h
-                    {b.billCount > 0 && ` + ${(b.billCount * b.billRate).toLocaleString("sv-SE")} kr bil`}
+                    {basisTimRader(b).map((r) => `${r.hours} h × ${r.rate} kr/h`).join(" + ")}
+                    {b.billCount > 0 && ` + ${basisBilAmount(b).toLocaleString("sv-SE")} kr bil`}
                     {(b.purchases || []).length > 0 && ` + ${basisPurchaseAmount(b).toLocaleString("sv-SE")} kr inköp`}
                     {basisFixedAmount(b) > 0 && ` + ${basisFixedAmount(b).toLocaleString("sv-SE")} kr fast pris`}
                     {" · totalt "}{basisTotal(b).toLocaleString("sv-SE")} kr

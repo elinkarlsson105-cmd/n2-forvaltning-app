@@ -7,8 +7,8 @@ import { fmtDate } from "./datum.js";
 import {
   tidradDatum,
   sorteraTidrader,
-  basisHoursAmount,
-  basisBilAmount,
+  basisTimRader,
+  basisBilRader,
   basisTotal,
 } from "./underlag.js";
 import { S } from "./utseende.js";
@@ -16,8 +16,6 @@ import { S } from "./utseende.js";
 /* ------------------------------ pdf-generering (faktureringsunderlag) ------------------------------ */
 
 function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
-  const hoursAmount = basisHoursAmount(basis);
-  const bilAmount = basisBilAmount(basis);
   const amount = basisTotal(basis);
   const basisEntries = sorteraTidrader(entries || []);
 
@@ -83,16 +81,18 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
     rows.push([`${f.text || order.title}, fast pris exkl. moms`, "1 st", kr, kr]);
   });
   if (Number(basis.adjustedHours || 0) > 0 || Number(basis.loggedHours || 0) > 0) {
-    rows.push([
-      `${order.title}${basis.note ? ` — ${basis.note}` : ""}`,
-      `${basis.adjustedHours} h`,
-      `${basis.rate} kr/h`,
-      `${hoursAmount.toLocaleString("sv-SE")} kr`,
-    ]);
+    basisTimRader(basis).forEach((r) =>
+      rows.push([
+        `${order.title}${basis.note ? ` — ${basis.note}` : ""}`,
+        `${r.hours} h`,
+        `${r.rate} kr/h`,
+        `${(r.hours * r.rate).toLocaleString("sv-SE")} kr`,
+      ])
+    );
   }
-  if (basis.billCount > 0) {
-    rows.push(["Bil", `${basis.billCount} st`, `${basis.billRate} kr/st`, `${bilAmount.toLocaleString("sv-SE")} kr`]);
-  }
+  basisBilRader(basis).forEach((r) =>
+    rows.push(["Bil", `${r.antal} st`, `${r.rate} kr/st`, `${(r.antal * r.rate).toLocaleString("sv-SE")} kr`])
+  );
   (basis.purchases || []).forEach((p) => {
     const label = [p.article || "Inköp", p.supplier ? `(${p.supplier})` : "", p.note ? `— ${p.note}` : ""]
       .filter(Boolean)
@@ -167,8 +167,6 @@ function basisPdfFilename(basis, order) {
 
 export function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, onClose, notify }) {
   const [sending, setSending] = useState(false);
-  const hoursAmount = basisHoursAmount(basis);
-  const bilAmount = basisBilAmount(basis);
   const amount = basisTotal(basis);
   const medBil = (entries || []).some((e) => Number(e.bil || 0) > 0);
   const showHoursRow = Number(basis.adjustedHours || 0) > 0 || Number(basis.loggedHours || 0) > 0;
@@ -263,22 +261,22 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
                 <td style={S.invoiceTd}>{Number(f.price || 0).toLocaleString("sv-SE")} kr</td>
               </tr>
             ))}
-            {showHoursRow && (
-              <tr>
+            {showHoursRow && basisTimRader(basis).map((r) => (
+              <tr key={`tim-${r.rate}`}>
                 <td style={S.invoiceTd}>{order.title}{basis.note ? ` — ${basis.note}` : ""}</td>
-                <td style={S.invoiceTd}>{basis.adjustedHours} h</td>
-                <td style={S.invoiceTd}>{basis.rate} kr/h</td>
-                <td style={S.invoiceTd}>{hoursAmount.toLocaleString("sv-SE")} kr</td>
+                <td style={S.invoiceTd}>{r.hours} h</td>
+                <td style={S.invoiceTd}>{r.rate} kr/h</td>
+                <td style={S.invoiceTd}>{(r.hours * r.rate).toLocaleString("sv-SE")} kr</td>
               </tr>
-            )}
-            {basis.billCount > 0 && (
-              <tr>
+            ))}
+            {basisBilRader(basis).map((r) => (
+              <tr key={`bil-${r.rate}`}>
                 <td style={S.invoiceTd}>Bil</td>
-                <td style={S.invoiceTd}>{basis.billCount} st</td>
-                <td style={S.invoiceTd}>{basis.billRate} kr/st</td>
-                <td style={S.invoiceTd}>{bilAmount.toLocaleString("sv-SE")} kr</td>
+                <td style={S.invoiceTd}>{r.antal} st</td>
+                <td style={S.invoiceTd}>{r.rate} kr/st</td>
+                <td style={S.invoiceTd}>{(r.antal * r.rate).toLocaleString("sv-SE")} kr</td>
               </tr>
-            )}
+            ))}
             {(basis.purchases || []).map((p) => (
               <tr key={p.id}>
                 <td style={S.invoiceTd}>

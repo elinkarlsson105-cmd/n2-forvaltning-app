@@ -53,6 +53,10 @@ const normalizeOrganization = (o) => ({
     TEK: Number(o.rates?.TEK || 0),
     BIL: Number(o.rates?.BIL || 0),
   },
+  // Dagen då priserna ovan började gälla (tomt = alltid) och de som gällde före.
+  // Se priser.js.
+  prisFran: o.prisFran || "",
+  tidigarePriser: Array.isArray(o.tidigarePriser) ? o.tidigarePriser : [],
   // Materialpåslag på inköp (%) — det pålägg som inköp räknas upp med när ett
   // faktureringsunderlag skapas. Kan bockas ur per inköpsrad i underlaget.
   // Standard 10 % om inget annat angetts för föreningen.

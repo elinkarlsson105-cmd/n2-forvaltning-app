@@ -282,16 +282,6 @@ export function lockReports(prev, next) {
   };
 }
 
-// Timpris för en fastighet: föreningens avtal gäller, men en enskild fastighet
-// kan ha ett eget pris (t.ex. en lokaldel med annan överenskommelse). Egen
-// nollställd taxa = ärv föreningens.
-export function rateFor(state, property, key) {
-  const own = Number(property?.rates?.[key] || 0);
-  if (own > 0) return own;
-  const org = (state?.organizations || []).find((o) => o.id === property?.orgId);
-  return Number(org?.rates?.[key] || 0);
-}
-
 // Avkylning (ΔT) i grader ur Q/W. Energi (kWh) = m³ × 1,163 × ΔT, alltså
 // ΔT = 860 / (m³/MWh). Q/W 18 ≈ 48 °C, Q/W 24 ≈ 36 °C.
 //

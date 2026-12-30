@@ -11,6 +11,7 @@ import {
 import { startDatumFor, raknasFran } from "./data.js";
 import { dhEffective, varmvattenBas, withHistory } from "./energi.js";
 import { senastStatus, dagarText } from "./checklistor.js";
+import { priserVid, prisText, prisHistorik } from "./priser.js";
 import { S } from "./utseende.js";
 import { StatCard, EmptyNote } from "./gemensamt.jsx";
 import { OrgDocuments } from "./Dokument.jsx";
@@ -122,9 +123,12 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
                 {selectedOrg.email ? ` · ${selectedOrg.email}` : " · e-post saknas"}
               </div>
               <div style={{ ...S.rowSub, marginTop: 4 }}>
-                FA {selectedOrg.rates?.FA || 0} kr/h · TEK {selectedOrg.rates?.TEK || 0} kr/h · BIL {selectedOrg.rates?.BIL || 0} kr/st
+                {prisText(priserVid(selectedOrg, todayISO()))}
                 {" · "}Materialpåslag {selectedOrg.purchaseMarkupPct ?? 10} %
               </div>
+              {prisHistorik(selectedOrg).filter((p) => p.fran > todayISO()).map((p) => (
+                <div key={p.nyckel} style={{ ...S.rowSub, marginTop: 4 }}>{p.nar}: {p.text}</div>
+              ))}
               <div style={{ ...S.rowSub, marginTop: 4 }}>
                 {(() => {
                   const parts = [];

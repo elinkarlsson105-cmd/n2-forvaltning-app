@@ -4908,6 +4908,22 @@ function createBillingActions(state, setState, actor, notify) {
     notify("Tid tillagd");
   };
 
+  // Rättar en befintlig tidrad på plats. Ordern måste fortfarande pågå och raden får
+  // inte ligga i ett faktureringsunderlag. Vem som registrerade tiden behålls.
+  const updateTimeEntry = (id, { date, hours, note }) => {
+    const entry = timeEntries.find((e) => e.id === id);
+    const order = (state.billableOrders || []).find((o) => o.id === entry?.orderId);
+    if (!entry || entry.invoicedInBasisId || !order || order.cancelled || order.status === "Klar") {
+      notify("Tidraden är låst och kan inte ändras");
+      return;
+    }
+    setState({
+      ...state,
+      billableTimeEntries: timeEntries.map((e) => (e.id === id ? { ...e, date, hours, note } : e)),
+    });
+    notify("Tidrad ändrad");
+  };
+
   const removeTimeEntry = (id) =>
     setState({ ...state, billableTimeEntries: timeEntries.filter((e) => e.id !== id) });
 
@@ -5043,6 +5059,7 @@ function createBillingActions(state, setState, actor, notify) {
     setOrderStatus,
     updateBillCount,
     addTimeEntry,
+    updateTimeEntry,
     removeTimeEntry,
     addPurchase,
     removePurchase,
@@ -5158,6 +5175,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
         allowInvoicing
         onBack={() => setOpenOrderId(null)}
         onAddEntry={(payload) => billing.addTimeEntry(openOrder, payload)}
+        onUpdateEntry={billing.updateTimeEntry}
         onRemoveEntry={billing.removeTimeEntry}
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
         onRemovePurchase={billing.removePurchase}
@@ -5553,6 +5571,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
         onUpdateBillCount={canStillEdit ? (count) => billing.updateBillCount(openOrder, count) : undefined}
         onBack={() => setOpenOrderId(null)}
         onAddEntry={(payload) => billing.addTimeEntry(openOrder, payload)}
+        onUpdateEntry={billing.updateTimeEntry}
         onRemoveEntry={billing.removeTimeEntry}
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
         onRemovePurchase={billing.removePurchase}
@@ -5927,6 +5946,7 @@ function OrderDetail({
   allowInvoicing,
   onBack,
   onAddEntry,
+  onUpdateEntry,
   onRemoveEntry,
   onAddPurchase,
   onRemovePurchase,
@@ -5939,6 +5959,7 @@ function OrderDetail({
   onUpdateBillCount,
 }) {
   const [showEntryForm, setShowEntryForm] = useState(false);
+  const [editingEntryId, setEditingEntryId] = useState(null);
   const [showPurchaseForm, setShowPurchaseForm] = useState(false);
   // Inköpsavsnittet är dolt tills man bockar i det — men fälls ut automatiskt
   // om ärendet redan har inköp registrerade.
@@ -6065,7 +6086,7 @@ function OrderDetail({
       {!allowInvoicing && !readOnly && order.status !== "Klar" && (
         <div style={{ ...S.rowSub, marginBottom: 14 }}>
           Tidredovisningen redigeras här. När ärendet är klarmarkerat och flyttat till Debitering
-          går det inte längre att lägga till eller ta bort tid där — då återöppnas ärendet istället.
+          går det inte längre att lägga till, ändra eller ta bort tid där — då återöppnas ärendet istället.
         </div>
       )}
 
@@ -6176,7 +6197,17 @@ function OrderDetail({
         <EmptyNote text="Ingen tid registrerad ännu på det här ärendet." />
       ) : (
         <div style={S.checklistStack}>
-          {entries.map((e) => (
+          {entries.map((e) => canEditTime && !e.invoicedInBasisId && editingEntryId === e.id ? (
+            <TimeEntryForm
+              key={e.id}
+              initial={e}
+              onSubmit={(payload) => {
+                onUpdateEntry(e.id, payload);
+                setEditingEntryId(null);
+              }}
+              onCancel={() => setEditingEntryId(null)}
+            />
+          ) : (
             <div key={e.id} style={S.entryRow}>
               <div>
                 <div style={S.rowTitle}>
@@ -6187,7 +6218,10 @@ function OrderDetail({
                 <div style={S.rowSub}>{e.registeredBy}</div>
               </div>
               {canEditTime && !e.invoicedInBasisId && (
-                <button style={S.miniDelete} onClick={() => onRemoveEntry(e.id)} aria-label="Ta bort tidrad">×</button>
+                <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0, marginLeft: 12 }}>
+                  <button style={S.secondaryBtnSmall} className="fk-btn" onClick={() => setEditingEntryId(e.id)}>Ändra</button>
+                  <button style={S.miniDelete} onClick={() => onRemoveEntry(e.id)} aria-label="Ta bort tidrad">×</button>
+                </div>
               )}
             </div>
           ))}
@@ -6397,10 +6431,11 @@ function OrderDetail({
   );
 }
 
-function TimeEntryForm({ onSubmit }) {
-  const [date, setDate] = useState(todayISO());
-  const [hours, setHours] = useState("");
-  const [note, setNote] = useState("");
+// Med initial fylls formuläret i med en befintlig tidrad som ska ändras.
+function TimeEntryForm({ initial, onSubmit, onCancel }) {
+  const [date, setDate] = useState(initial?.date || todayISO());
+  const [hours, setHours] = useState(initial ? String(initial.hours ?? "") : "");
+  const [note, setNote] = useState(initial?.note || "");
 
   const submit = (e) => {
     e.preventDefault();
@@ -6421,7 +6456,7 @@ function TimeEntryForm({ onSubmit }) {
             className="fk-input"
             style={S.input}
             type="number"
-            step="0.25"
+            step={Number.isInteger(Number(initial?.hours || 0) * 4) ? "0.25" : "any"}
             min="0"
             value={hours}
             onChange={(e) => setHours(e.target.value)}
@@ -6440,7 +6475,12 @@ function TimeEntryForm({ onSubmit }) {
           placeholder="Vad gjordes? Bra att dokumentera medan du är på plats."
         />
       </label>
-      <button type="submit" style={S.primaryBtnSmall} className="fk-btn">Spara tid</button>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="submit" style={S.primaryBtnSmall} className="fk-btn">{initial ? "Spara ändring" : "Spara tid"}</button>
+        {onCancel && (
+          <button type="button" style={S.secondaryBtnSmall} className="fk-btn" onClick={onCancel}>Avbryt</button>
+        )}
+      </div>
     </form>
   );
 }

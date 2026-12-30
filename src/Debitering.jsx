@@ -52,11 +52,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
   );
   const filteredOrderIds = new Set(filteredOrders.map((o) => o.id));
   const toInvoice = filteredOrders.filter(
-    (o) =>
-      billing.unbilledHours(o.id) > 0 ||
-      billing.unbilledPurchaseCost(o.id) > 0 ||
-      billing.unbilledFixedAmount(o.id) > 0 ||
-      billing.unbilledBil(o.id) > 0
+    (o) => billing.harAttFakturera(o.id)
   );
   const alreadyInvoiced = filteredOrders.filter((o) => hasBasis(o.id));
 
@@ -342,11 +338,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
             amount: orderInvoicedAmount(o.id),
           })).map((o) => {
               const isOpen = expandedRows.has(o.id);
-              const stillUnbilled =
-                billing.unbilledHours(o.id) > 0 ||
-                billing.unbilledPurchaseCost(o.id) > 0 ||
-                billing.unbilledFixedAmount(o.id) > 0 ||
-                billing.unbilledBil(o.id) > 0;
+              const stillUnbilled = billing.harAttFakturera(o.id);
               return (
                 <div key={o.id} style={{ ...S.issueCard, background: "#F5FBF6", borderColor: "#C3E4C6" }}>
                   {/* Kompakt rad — klicka för att fälla ut underlaget. */}

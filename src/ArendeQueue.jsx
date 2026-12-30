@@ -2,6 +2,7 @@ import { useState } from "react";
 import { todayISO, fmtDate } from "./datum.js";
 import { sorteraTidrader, harFaktureradTid } from "./underlag.js";
 import { S } from "./utseende.js";
+import { MarkeraKlar } from "./MarkeraKlar.jsx";
 import { EmptyNote, PropertyPicker, CollapsibleSectionTitle } from "./gemensamt.jsx";
 import { sortOrders, filterOrders, SortFilterBar } from "./SortFilterBar.jsx";
 import { OrderDetail } from "./OrderDetail.jsx";
@@ -111,6 +112,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
         onRemoveEntry={billing.removeTimeEntry}
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
         onRemovePurchase={billing.removePurchase}
+        attFakturera={billing.harAttFakturera(openOrder.id)}
         onComplete={
           canStillEdit
             ? () => {
@@ -211,18 +213,16 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
               {bilar > 0 && ` · Bil ${bilar} st`}
             </div>
 
-            <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
               <button style={S.stampBtn} className="fk-btn" onClick={() => setOpenOrderId(o.id)}>
                 {o.cancelled || o.status === "Klar" ? "Visa" : "Öppna"}
               </button>
               {!o.cancelled && o.status !== "Klar" && (
-                <button
-                  style={S.primaryBtnSmall}
-                  className="fk-btn"
-                  onClick={() => billing.setOrderStatus(o, "Klar")}
-                >
-                  Markera klar
-                </button>
+                <MarkeraKlar
+                  attFakturera={billing.harAttFakturera(o.id)}
+                  harUnderlag={(state.invoiceBasis || []).some((b) => b.orderId === o.id)}
+                  onConfirm={() => billing.setOrderStatus(o, "Klar")}
+                />
               )}
             </div>
           </div>

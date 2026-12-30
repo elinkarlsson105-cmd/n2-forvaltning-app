@@ -86,6 +86,13 @@ export function createBillingActions(state, setState, actor, notify) {
     return order ? summera(unbilledBilRader(order)) : 0;
   };
 
+  // Sant när ordern har något ofakturerat och därför syns i Debitering när den är klar.
+  const harAttFakturera = (orderId) =>
+    unbilledHours(orderId) > 0 ||
+    unbilledPurchaseCost(orderId) > 0 ||
+    unbilledFixedAmount(orderId) > 0 ||
+    unbilledBil(orderId) > 0;
+
   // Tidigare inskrivna leverantörer, unika och sorterade — matar rullistan så
   // att man slipper skriva in samma leverantör två gånger.
   const knownSuppliers = () => {
@@ -165,7 +172,8 @@ export function createBillingActions(state, setState, actor, notify) {
           : o
       ),
     });
-    if (status === "Klar") notify(`${order.title} klarmarkerad — flyttad till Debitering`);
+    if (status === "Klar")
+      notify(`${order.title} klarmarkerad${harAttFakturera(order.id) ? " — flyttad till Debitering" : ", inget att fakturera"}`);
     else notify(`${order.title} återöppnad — loggat`);
   };
 
@@ -390,6 +398,7 @@ export function createBillingActions(state, setState, actor, notify) {
     unbilledBilRader,
     unbilledHoursAmount,
     loggedAmount,
+    harAttFakturera,
     knownSuppliers,
     markupPctFor,
     // rateFor(order) — timpriset för den ordern. (Tidigare pekade den här på

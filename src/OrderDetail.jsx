@@ -12,6 +12,7 @@ import {
   ofaktureradOrderbil,
 } from "./underlag.js";
 import { S } from "./utseende.js";
+import { MarkeraKlar } from "./MarkeraKlar.jsx";
 import { EmptyNote, TaBortKnapp } from "./gemensamt.jsx";
 import { KallaRad } from "./ArendeQueue.jsx";
 import { TimeEntryForm } from "./TimeEntryForm.jsx";
@@ -42,6 +43,7 @@ export function OrderDetail({
   onAddPurchase,
   onRemovePurchase,
   onComplete,
+  attFakturera,
   onReopen,
   onCancel,
   onCreateBasis,
@@ -111,9 +113,7 @@ export function OrderDetail({
           {order.type === "felanmalan" && <KallaRad order={order} />}
         </div>
         {!readOnly && onComplete && (
-          <button style={S.primaryBtnSmall} className="fk-btn" onClick={onComplete}>
-            Markera klar
-          </button>
+          <MarkeraKlar attFakturera={attFakturera} harUnderlag={hasExistingBasis} onConfirm={onComplete} />
         )}
         {!readOnly && onReopen && !confirmingReopen && (
           <button style={S.secondaryBtn} className="fk-btn" onClick={() => setConfirmingReopen(true)}>

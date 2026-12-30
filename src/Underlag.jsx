@@ -135,6 +135,7 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   }
 
   if (basisEntries.length > 0) {
+    const medBil = basisEntries.some((e) => Number(e.bil || 0) > 0);
     doc.setFontSize(11);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(28, 35, 33);
@@ -143,8 +144,14 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
     autoTable(doc, {
       startY: afterTableY + 36,
       margin: { left: marginX, right: marginX },
-      head: [["Datum", "Timmar", "Anteckning", "Registrerad av"]],
-      body: basisEntries.map((e) => [tidradDatum(e), `${e.hours} h`, e.note || "—", e.registeredBy || "—"]),
+      head: [["Datum", "Timmar", ...(medBil ? ["Bil"] : []), "Anteckning", "Registrerad av"]],
+      body: basisEntries.map((e) => [
+        tidradDatum(e),
+        `${e.hours} h`,
+        ...(medBil ? [Number(e.bil || 0) > 0 ? `${e.bil} st` : "—"] : []),
+        e.note || "—",
+        e.registeredBy || "—",
+      ]),
       styles: { font: "helvetica", fontSize: 9.5, textColor: [28, 35, 33], cellPadding: 6 },
       headStyles: { fillColor: [255, 255, 255], textColor: [92, 89, 78], fontStyle: "bold", lineWidth: { bottom: 1 }, lineColor: [201, 196, 183] },
       theme: "plain",
@@ -163,6 +170,7 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
   const hoursAmount = basisHoursAmount(basis);
   const bilAmount = basisBilAmount(basis);
   const amount = basisTotal(basis);
+  const medBil = (entries || []).some((e) => Number(e.bil || 0) > 0);
   const showHoursRow = Number(basis.adjustedHours || 0) > 0 || Number(basis.loggedHours || 0) > 0;
 
   const downloadPdf = () => {
@@ -305,6 +313,7 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
                 <tr>
                   <th style={S.invoiceTh}>Datum</th>
                   <th style={S.invoiceTh}>Timmar</th>
+                  {medBil && <th style={S.invoiceTh}>Bil</th>}
                   <th style={S.invoiceTh}>Anteckning</th>
                   <th style={S.invoiceTh}>Registrerad av</th>
                 </tr>
@@ -315,6 +324,7 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
                     <tr key={e.id}>
                       <td style={S.invoiceTd}>{tidradDatum(e)}</td>
                       <td style={S.invoiceTd}>{e.hours} h</td>
+                      {medBil && <td style={S.invoiceTd}>{Number(e.bil || 0) > 0 ? `${e.bil} st` : "—"}</td>}
                       <td style={S.invoiceTd}>{e.note || "—"}</td>
                       <td style={S.invoiceTd}>{e.registeredBy || "—"}</td>
                     </tr>

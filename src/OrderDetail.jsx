@@ -6,6 +6,7 @@ import {
   basisPurchaseAmount,
   basisFixedAmount,
   basisTotal,
+  ofaktureradOrderbil,
 } from "./underlag.js";
 import { S } from "./utseende.js";
 import { EmptyNote, TaBortKnapp } from "./gemensamt.jsx";
@@ -53,7 +54,10 @@ export function OrderDetail({
   const [reopenReason, setReopenReason] = useState("");
   const [showCancelPanel, setShowCancelPanel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
-  const bilLocked = !!order.billInvoicedInBasisId;
+  // Bilar i sparade underlag är låsta. Nya bilar, t.ex. vid återbesök, räknas för sig.
+  const fakturerade = basisList.filter((b) => Number(b.billCount || 0) > 0);
+  const nyaBilar = ofaktureradOrderbil(order);
+  const bilarAttFakturera = nyaBilar + entries.filter((e) => !e.invoicedInBasisId).reduce((s, e) => s + Number(e.bil || 0), 0);
   const readOnly = order.cancelled;
   // Tidredovisningen får bara redigeras när ärendet fortfarande är "Pågår" —
   // aldrig när det är klarmarkerat (oavsett varifrån man tittar på det).
@@ -214,39 +218,45 @@ export function OrderDetail({
       {onUpdateBillCount && (
         <div style={{ ...S.panel, marginBottom: 18 }}>
           <h3 style={S.panelTitle}>Bil</h3>
-          {bilLocked ? (
-            <div style={S.rowSub}>
-              Bil {order.billCount} st redan inkluderat i ett faktureringsunderlag ({bilRate} kr/st) — låst.
+          {!readOnly && order.status !== "Klar" && (
+            <div style={{ ...S.rowSub, marginBottom: 8 }}>Hör bilen till ett visst besök lägger du den på tidraden. Annars lägger du den här som generell bil.</div>
+          )}
+          {fakturerade.map((b) => (
+            <div key={b.id} style={{ ...S.rowSub, marginBottom: 8 }}>
+              Bil {b.billCount} st redan med i underlaget från {fmtDate(b.createdAt)} ({b.billRate} kr/st), låst.
             </div>
-          ) : readOnly ? (
-            <div style={S.rowSub}>
-              {order.billCount > 0 ? `Bil ${order.billCount} st markerat` : "Ingen bil debiterad"}
-            </div>
+          ))}
+          {readOnly ? (
+            (nyaBilar > 0 || fakturerade.length === 0) && (
+              <div style={S.rowSub}>{nyaBilar > 0 ? `Bil ${nyaBilar} st markerat` : "Ingen bil debiterad"}</div>
+            )
+          ) : fakturerade.length > 0 && nyaBilar === 0 && order.status === "Klar" ? (
+            <div style={S.rowSub}>Återöppna ärendet för att lägga till en ny bil.</div>
           ) : (
             <div style={S.bilRow}>
               <label style={S.checkRow}>
                 <input
                   type="checkbox"
-                  checked={order.billCount > 0}
+                  checked={nyaBilar > 0}
                   onChange={(e) => onUpdateBillCount(e.target.checked ? 1 : 0)}
                   style={S.checkbox}
                 />
-                Debitera bil ({bilRate} kr/st)
+                Debitera generell bil ({bilRate} kr/st)
               </label>
-              {order.billCount > 0 && (
+              {nyaBilar > 0 && (
                 <div style={S.bilStepper}>
                   <button
                     type="button"
-                    onClick={() => onUpdateBillCount(Math.max(1, order.billCount - 1))}
+                    onClick={() => onUpdateBillCount(Math.max(1, nyaBilar - 1))}
                     style={S.bilStepBtn}
                     aria-label="Färre bilar"
                   >
                     −
                   </button>
-                  <span style={S.bilCount}>{order.billCount} {order.billCount === 1 ? "bil" : "bilar"}</span>
+                  <span style={S.bilCount}>{nyaBilar} {nyaBilar === 1 ? "bil" : "bilar"}</span>
                   <button
                     type="button"
-                    onClick={() => onUpdateBillCount(order.billCount + 1)}
+                    onClick={() => onUpdateBillCount(nyaBilar + 1)}
                     style={S.bilStepBtn}
                     aria-label="Fler bilar"
                   >
@@ -270,6 +280,8 @@ export function OrderDetail({
 
       {showEntryForm && canEditTime && (
         <TimeEntryForm
+          bilRate={bilRate}
+          bilPaOrder={nyaBilar}
           onSubmit={(payload) => {
             onAddEntry(payload);
             setShowEntryForm(false);
@@ -285,6 +297,8 @@ export function OrderDetail({
             <TimeEntryForm
               key={e.id}
               initial={e}
+              bilRate={bilRate}
+              bilPaOrder={nyaBilar}
               onSubmit={(payload) => {
                 onUpdateEntry(e.id, payload);
                 setEditingEntryId(null);
@@ -295,7 +309,7 @@ export function OrderDetail({
             <div key={e.id} style={S.entryRow}>
               <div>
                 <div style={S.rowTitle}>
-                  {tidradDatum(e)} · {e.hours} h
+                  {tidradDatum(e)} · {e.hours} h{Number(e.bil || 0) > 0 && ` · Bil ${e.bil} st`}
                   {e.invoicedInBasisId && <span style={S.invoicedTag}>fakturerad</span>}
                 </div>
                 {e.note && <div style={S.rowSub}>{e.note}</div>}
@@ -389,7 +403,7 @@ export function OrderDetail({
       {allowInvoicing && (
         <div style={{ ...S.sectionHead, marginTop: 24 }}>
           <h3 style={S.panelTitle}>Faktureringsunderlag</h3>
-          {(unbilledHours > 0 || unbilledPurchases.length > 0 || unbilledFixed > 0 || (order.billCount > 0 && !bilLocked)) && (
+          {(unbilledHours > 0 || unbilledPurchases.length > 0 || unbilledFixed > 0 || bilarAttFakturera > 0) && (
             <button style={showBasisForm ? S.secondaryBtnSmall : S.primaryBtnSmall} className="fk-btn" onClick={() => setShowBasisForm((s) => !s)}>
               {showBasisForm ? "Avbryt" : "Skapa underlag"}
             </button>
@@ -400,8 +414,8 @@ export function OrderDetail({
       {allowInvoicing && showBasisForm && (
         <BasisForm
           suggestedHours={unbilledHours}
-          includesBil={order.billCount > 0 && !bilLocked}
-          bilCount={order.billCount}
+          includesBil={bilarAttFakturera > 0}
+          bilCount={bilarAttFakturera}
           bilRate={bilRate}
           purchases={unbilledPurchases}
           fixedAmount={unbilledFixed}

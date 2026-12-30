@@ -146,6 +146,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
   // Klick på raden fäller ut detaljer, åtgärder och loggade timmar.
   const orderRow = (o) => {
     const logged = billing.loggedHours(o.id);
+    const bilar = billing.invoicedBil(o.id) + billing.unbilledBil(o.id);
     const fixed = (o.fixedPrices || []).reduce((s, f) => s + Number(f.price || 0), 0);
     const isOpen = expandedRows.has(o.id);
     const statusLabel = o.cancelled ? "Makulerad" : o.status === "Klar" ? "Klar" : "Pågår";
@@ -204,7 +205,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
               {fixed > 0 && `Fast pris ${fixed.toLocaleString("sv-SE")} kr exkl. moms · `}
               <TidText billing={billing} orderId={o.id} />
               {o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
-              {o.billCount > 0 && ` · Bil ${o.billCount} st`}
+              {bilar > 0 && ` · Bil ${bilar} st`}
             </div>
 
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>

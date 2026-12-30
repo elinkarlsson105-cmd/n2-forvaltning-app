@@ -43,11 +43,16 @@ export function createBillingActions(state, setState, actor, notify) {
   const unbilledFixedAmount = (orderId) =>
     unbilledFixedPrices(orderId).reduce((s, f) => s + Number(f.price || 0), 0);
 
-  // Bil på ordern som ännu inte ligger i något underlag.
-  const unbilledBil = (orderId) => {
-    const o = (state.billableOrders || []).find((x) => x.id === orderId);
-    return o && !o.billInvoicedInBasisId ? Number(o.billCount || 0) : 0;
-  };
+  // Bilar läggs på tidraden för besöket (e.bil). En bil kan också ligga direkt på
+  // ordern (billCount), t.ex. från registreringen innan någon tid finns.
+  const bilUtanTidrad = (orderId) => ofaktureradOrderbil((state.billableOrders || []).find((x) => x.id === orderId));
+  const bilPaTidrader = (orderId) =>
+    entriesFor(orderId).filter((e) => !e.invoicedInBasisId).reduce((s, e) => s + Number(e.bil || 0), 0);
+  // Alla bilar på ordern som ännu inte ligger i något underlag.
+  const unbilledBil = (orderId) => bilUtanTidrad(orderId) + bilPaTidrader(orderId);
+  // Bilar som redan ligger i orderns underlag.
+  const invoicedBil = (orderId) =>
+    invoiceBasis.filter((b) => b.orderId === orderId).reduce((s, b) => s + Number(b.billCount || 0), 0);
   const unbilledBilAmount = (orderId) => {
     const count = unbilledBil(orderId);
     return count > 0 ? count * billRateFor(state.billableOrders.find((x) => x.id === orderId)) : 0;
@@ -136,24 +141,41 @@ export function createBillingActions(state, setState, actor, notify) {
     else notify(`${order.title} återöppnad — loggat`);
   };
 
+  // billCount är bilarna utan tidrad som ännu inte fakturerats. Läggs en ny bil till efter ett
+  // underlag släpps kopplingen till det. De fakturerade bilarna finns kvar i underlaget.
   const updateBillCount = (order, count) => {
     setState({
       ...state,
       billableOrders: state.billableOrders.map((o) =>
-        o.id === order.id ? { ...o, billCount: Math.max(0, Number(count) || 0) } : o
+        o.id === order.id ? { ...o, billCount: Math.max(0, Number(count) || 0), billInvoicedInBasisId: null } : o
       ),
     });
   };
 
+  // Ligger det redan en bil direkt på ordern flyttas den till tidraden i stället
+  // för att räknas en gång till.
+  const flyttaBilFranOrder = (orderId, antal) =>
+    antal > 0 && bilUtanTidrad(orderId) > 0
+      ? {
+          billableOrders: state.billableOrders.map((o) =>
+            o.id === orderId ? { ...o, billCount: Math.max(0, bilUtanTidrad(orderId) - antal) } : o
+          ),
+        }
+      : {};
+
   const addTimeEntry = (order, payload) => {
     const entry = { id: uid(), orderId: order.id, ...payload, registeredBy: actor || "Okänd", invoicedInBasisId: null };
-    setState({ ...state, billableTimeEntries: [...timeEntries, entry] });
+    setState({
+      ...state,
+      billableTimeEntries: [...timeEntries, entry],
+      ...flyttaBilFranOrder(order.id, Number(entry.bil || 0)),
+    });
     notify("Tid tillagd");
   };
 
   // Rättar en befintlig tidrad på plats. Ordern måste fortfarande pågå och raden får
   // inte ligga i ett faktureringsunderlag. Vem som registrerade tiden behålls.
-  const updateTimeEntry = (id, { date, hours, note }) => {
+  const updateTimeEntry = (id, { date, hours, note, bil }) => {
     const entry = timeEntries.find((e) => e.id === id);
     const order = (state.billableOrders || []).find((o) => o.id === entry?.orderId);
     if (!entry || entry.invoicedInBasisId || !order || order.cancelled || order.status === "Klar") {
@@ -162,7 +184,8 @@ export function createBillingActions(state, setState, actor, notify) {
     }
     setState({
       ...state,
-      billableTimeEntries: timeEntries.map((e) => (e.id === id ? { ...e, date, hours, note } : e)),
+      billableTimeEntries: timeEntries.map((e) => (e.id === id ? { ...e, date, hours, note, bil } : e)),
+      ...flyttaBilFranOrder(order.id, Number(bil || 0) - Number(entry.bil || 0)),
     });
     notify("Tidrad ändrad");
   };
@@ -194,7 +217,8 @@ export function createBillingActions(state, setState, actor, notify) {
   // är att alla ej fakturerade inköp tas med, till fullt pris, med påslag på.
   const createBasis = (order, adjustedHours, note, purchaseLines = null) => {
     const unbilled = entriesFor(order.id).filter((e) => !e.invoicedInBasisId);
-    const includeBil = order.billCount > 0 && !order.billInvoicedInBasisId;
+    const orderbil = ofaktureradOrderbil(order);
+    const bilar = orderbil + unbilled.reduce((s, e) => s + Number(e.bil || 0), 0);
     const pct = markupPctFor(order);
     const availablePurchases = unbilledPurchases(order.id);
     const fixedPrices = unbilledFixedPrices(order.id).map((f) => ({ id: f.id, text: f.text || order.title, price: Number(f.price || 0) }));
@@ -241,8 +265,10 @@ export function createBillingActions(state, setState, actor, notify) {
       adjustedHours: Number(adjustedHours || 0),
       note: note.trim(),
       entryIds: unbilled.map((e) => e.id),
-      billCount: includeBil ? order.billCount : 0,
-      billRate: includeBil ? billRateFor(order) : 0,
+      billCount: bilar,
+      billRate: bilar > 0 ? billRateFor(order) : 0,
+      // Så många av bilarna låg direkt på ordern, utan tidrad. Behövs när underlaget ångras.
+      bilUtanTidrad: orderbil,
       // Inköpsrader med sitt eget påslag, sparade permanent i underlaget.
       purchases: purchaseRecords,
       purchaseIds: purchaseRecords.map((r) => r.purchaseId),
@@ -261,7 +287,7 @@ export function createBillingActions(state, setState, actor, notify) {
         o.id === order.id
           ? {
               ...o,
-              billInvoicedInBasisId: includeBil ? basisId : o.billInvoicedInBasisId,
+              billInvoicedInBasisId: orderbil > 0 ? basisId : o.billInvoicedInBasisId,
               fixedPrices: (o.fixedPrices || []).map((f) =>
                 fixedPrices.some((x) => x.id === f.id) ? { ...f, invoicedInBasisId: basisId } : f
               ),
@@ -281,6 +307,10 @@ export function createBillingActions(state, setState, actor, notify) {
     const datum = todayISO();
     const av = actor || "Okänd";
     const free = (x) => (x.invoicedInBasisId === basis.id ? { ...x, invoicedInBasisId: null } : x);
+    const ordern = (state.billableOrders || []).find((o) => o.id === basis.orderId);
+    const orderbil = Number(
+      (ordern?.billInvoicedInBasisId === basis.id ? ordern.billCount : basis.bilUtanTidrad ?? basis.billCount) || 0
+    );
     const summa = `${fmtNum(basis.adjustedHours || 0, 2)} h, ${basisTotal(basis).toLocaleString("sv-SE")} kr`;
     setState({
       ...state,
@@ -291,7 +321,11 @@ export function createBillingActions(state, setState, actor, notify) {
         o.id === basis.orderId
           ? {
               ...o,
-              billInvoicedInBasisId: o.billInvoicedInBasisId === basis.id ? null : o.billInvoicedInBasisId,
+              // Bilar på tidrader följer med sin rad. Bilar utan tidrad läggs tillbaka på
+              // ordern, ihop med eventuella nya som väntar på att faktureras.
+              ...(orderbil > 0 || o.billInvoicedInBasisId === basis.id
+                ? { billCount: bilUtanTidrad(o.id) + orderbil, billInvoicedInBasisId: null }
+                : {}),
               fixedPrices: (o.fixedPrices || []).map(free),
               angradeUnderlag: [...(o.angradeUnderlag || []), { ...basis, angrat: { datum, av, orsak } }],
               logg: [...(o.logg || []), { datum, av, handelse: `Underlag från ${fmtDateFull(basis.createdAt)} ångrat (${summa})`, kommentar: orsak }],
@@ -313,6 +347,8 @@ export function createBillingActions(state, setState, actor, notify) {
     unbilledPurchaseCost,
     unbilledFixedAmount,
     unbilledBil,
+    bilUtanTidrad,
+    invoicedBil,
     unbilledBilAmount,
     knownSuppliers,
     markupPctFor,
@@ -334,6 +370,9 @@ export function createBillingActions(state, setState, actor, notify) {
     undoBasis,
   };
 }
+
+// Bilar direkt på ordern som inte ligger i ett underlag.
+export const ofaktureradOrderbil = (o) => (o && !o.billInvoicedInBasisId ? Number(o.billCount || 0) : 0);
 
 // Sant när ordern har tid som redan ligger i ett faktureringsunderlag.
 export const harFaktureradTid = (billing, orderId) =>

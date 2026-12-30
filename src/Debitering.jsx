@@ -372,7 +372,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
                     <div style={S.issueDetails}>
                       <div style={{ ...S.rowSub, marginTop: 0 }}>
                         {orderInvoicedHours(o.id)} h totalt fakturerat · {orderInvoicedAmount(o.id).toLocaleString("sv-SE")} kr
-                        {o.billCount > 0 && ` · Bil ${o.billCount} st`}
+                        {billing.invoicedBil(o.id) > 0 && ` · Bil ${billing.invoicedBil(o.id)} st`}
                         {orderInvoicedPurchase(o.id) > 0 && ` · varav inköp ${orderInvoicedPurchase(o.id).toLocaleString("sv-SE")} kr`}
                         {billing.unbilledHours(o.id) > 0 && ` · ${avrundaTimmar(billing.unbilledHours(o.id))} h loggat`}
                         {billing.unbilledPurchaseCost(o.id) > 0 && ` · inköp kvar att fakturera`}
@@ -427,7 +427,7 @@ function DebiteringOrderCard({ order: o, billing, propertyName, isOpen, onToggle
           <div style={{ ...S.rowSub, marginTop: 8 }}>
             <TidText billing={billing} orderId={o.id} />
             {o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
-            {o.billCount > 0 && ` · Bil ${o.billCount} st`}
+            {billing.unbilledBil(o.id) > 0 && ` · Bil ${billing.unbilledBil(o.id)} st`}
             {unbilledPurchase > 0 && ` · Inköp ${unbilledPurchase.toLocaleString("sv-SE")} kr att fakturera`}
             {unbilledFixed > 0 && ` · Fast pris ${unbilledFixed.toLocaleString("sv-SE")} kr att fakturera`}
           </div>

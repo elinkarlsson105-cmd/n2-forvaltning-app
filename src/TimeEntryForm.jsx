@@ -2,17 +2,20 @@ import { useState } from "react";
 import { todayISO } from "./datum.js";
 import { S } from "./utseende.js";
 
-export function TimeEntryForm({ initial, onSubmit, onCancel }) {
+// bilPaOrder: bilar som ligger direkt på ordern och kan flyttas till den här tidraden.
+export function TimeEntryForm({ initial, bilRate, bilPaOrder = 0, onSubmit, onCancel }) {
   const [date, setDate] = useState(initial?.date || todayISO());
   // Övrig tid: strötid som inte hör till ett visst datum. Sparas med tomt datum.
   const [ovrigTid, setOvrigTid] = useState(!!initial && !initial.date);
   const [hours, setHours] = useState(initial ? String(initial.hours ?? "") : "");
   const [note, setNote] = useState(initial?.note || "");
+  const [bil, setBil] = useState(initial ? Number(initial.bil || 0) : bilPaOrder);
+  const flyttas = Math.min(bilPaOrder, Math.max(0, bil - Number(initial?.bil || 0)));
 
   const submit = (e) => {
     e.preventDefault();
     if (!hours) return;
-    onSubmit({ date: ovrigTid ? "" : date, hours: Number(hours), note: note.trim() });
+    onSubmit({ date: ovrigTid ? "" : date, hours: Number(hours), note: note.trim(), bil });
   };
 
   return (
@@ -49,6 +52,24 @@ export function TimeEntryForm({ initial, onSubmit, onCancel }) {
         />
         Övrig tid, utan datum
       </label>
+      <div style={S.bilRow}>
+        <label style={S.checkRow}>
+          <input type="checkbox" checked={bil > 0} onChange={(e) => setBil(e.target.checked ? Math.max(1, bilPaOrder) : 0)} style={S.checkbox} />
+          Bil vid besöket ({bilRate} kr/st)
+        </label>
+        {bil > 0 && (
+          <div style={S.bilStepper}>
+            <button type="button" onClick={() => setBil((n) => Math.max(1, n - 1))} style={S.bilStepBtn} aria-label="Färre bilar">−</button>
+            <span style={S.bilCount}>{bil} {bil === 1 ? "bil" : "bilar"}</span>
+            <button type="button" onClick={() => setBil((n) => n + 1)} style={S.bilStepBtn} aria-label="Fler bilar">+</button>
+          </div>
+        )}
+      </div>
+      {flyttas > 0 && (
+        <div style={{ ...S.rowSub, marginTop: 0 }}>
+          {flyttas === 1 ? "Den generella bilen" : `${flyttas} generella bilar`} på ordern flyttas hit och räknas inte dubbelt.
+        </div>
+      )}
       <label style={S.label}>
         Anteckning
         <textarea

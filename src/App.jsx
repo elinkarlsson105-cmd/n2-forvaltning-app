@@ -4796,6 +4796,10 @@ function createBillingActions(state, setState, actor, notify) {
       .filter((e) => !e.invoicedInBasisId)
       .reduce((s, e) => s + Number(e.hours || 0), 0);
 
+  // Timmar i orderns faktureringsunderlag, alltså efter eventuell justering.
+  const invoicedHours = (orderId) =>
+    invoiceBasis.filter((b) => b.orderId === orderId).reduce((s, b) => s + Number(b.adjustedHours || 0), 0);
+
   // Inköp fungerar spegelvänt mot tidrader: en egen lista, kopplad till order,
   // som "förbrukas" när den kommer med i ett faktureringsunderlag.
   const purchasesFor = (orderId) => purchases.filter((p) => p.orderId === orderId);
@@ -5042,6 +5046,7 @@ function createBillingActions(state, setState, actor, notify) {
     entriesFor,
     loggedHours,
     unbilledHours,
+    invoicedHours,
     purchasesFor,
     unbilledPurchases,
     purchaseCost,
@@ -5164,7 +5169,7 @@ function Debitering({ state, scopedProps, billing, notify }) {
         entries={billing.entriesFor(openOrder.id).sort((a, b) => (a.date < b.date ? 1 : -1))}
         purchases={billing.purchasesFor(openOrder.id).slice().sort((a, b) => (a.date < b.date ? 1 : -1))}
         basisList={invoiceBasis.filter((b) => b.orderId === openOrder.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))}
-        loggedHours={billing.loggedHours(openOrder.id)}
+        invoicedHours={billing.invoicedHours(openOrder.id)}
         unbilledHours={billing.unbilledHours(openOrder.id)}
         unbilledPurchaseCost={billing.unbilledPurchaseCost(openOrder.id)}
         knownSuppliers={billing.knownSuppliers()}
@@ -5392,6 +5397,9 @@ function Debitering({ state, scopedProps, billing, notify }) {
                       </div>
                       <div style={S.issueMeta}>
                         Inkom {fmtDate(o.reportedDate)} · klarmarkerad {fmtDate(o.completedAt)}
+                        {billing.unbilledHours(o.id) > 0 && harFaktureradTid(billing, o.id) && (
+                          <> · <TidText billing={billing} orderId={o.id} /></>
+                        )}
                       </div>
                     </div>
                     {stillUnbilled ? (
@@ -5406,10 +5414,10 @@ function Debitering({ state, scopedProps, billing, notify }) {
                   {isOpen && (
                     <div style={S.issueDetails}>
                       <div style={{ ...S.rowSub, marginTop: 0 }}>
-                        {orderInvoicedHours(o.id)} h fakturerat · {orderInvoicedAmount(o.id).toLocaleString("sv-SE")} kr
+                        {orderInvoicedHours(o.id)} h totalt fakturerat · {orderInvoicedAmount(o.id).toLocaleString("sv-SE")} kr
                         {o.billCount > 0 && ` · Bil ${o.billCount} st`}
                         {orderInvoicedPurchase(o.id) > 0 && ` · varav inköp ${orderInvoicedPurchase(o.id).toLocaleString("sv-SE")} kr`}
-                        {billing.unbilledHours(o.id) > 0 && ` · ${billing.unbilledHours(o.id)} h kvar att fakturera`}
+                        {billing.unbilledHours(o.id) > 0 && ` · ${avrundaTimmar(billing.unbilledHours(o.id))} h loggat`}
                         {billing.unbilledPurchaseCost(o.id) > 0 && ` · inköp kvar att fakturera`}
                         {billing.unbilledFixedAmount(o.id) > 0 && ` · fast pris kvar att fakturera`}
                       </div>
@@ -5429,8 +5437,27 @@ function Debitering({ state, scopedProps, billing, notify }) {
   );
 }
 
+// Sant när ordern har tid som redan ligger i ett faktureringsunderlag.
+const harFaktureradTid = (billing, orderId) =>
+  billing.invoicedHours(orderId) > 0 ||
+  billing.entriesFor(orderId).some((e) => e.invoicedInBasisId && Number(e.hours) > 0);
+
+const avrundaTimmar = (h) => Math.round(h * 100) / 100;
+
+// Orderns tid. "Loggat" är timmar som ännu inte ligger i ett underlag,
+// "totalt fakturerat" är timmarna i orderns underlag (efter ev. justering).
+function TidText({ billing, orderId }) {
+  const loggat = avrundaTimmar(billing.unbilledHours(orderId));
+  if (!harFaktureradTid(billing, orderId)) return <>{loggat} h loggat</>;
+  return (
+    <>
+      {avrundaTimmar(billing.invoicedHours(orderId))} h totalt fakturerat ·{" "}
+      <span style={loggat > 0 ? { color: "#86641F", fontWeight: 600 } : undefined}>{loggat} h loggat</span>
+    </>
+  );
+}
+
 function DebiteringOrderCard({ order: o, billing, propertyName, isOpen, onToggle, onOpen }) {
-  const logged = billing.loggedHours(o.id);
   const unbilled = billing.unbilledHours(o.id);
   const unbilledPurchase = billing.unbilledPurchaseCost(o.id);
   const unbilledFixed = billing.unbilledFixedAmount(o.id);
@@ -5448,6 +5475,7 @@ function DebiteringOrderCard({ order: o, billing, propertyName, isOpen, onToggle
           </div>
           <div style={S.issueMeta}>
             Inkom {fmtDate(o.reportedDate)} · klarmarkerad {fmtDate(o.completedAt)}
+            {unbilled > 0 && harFaktureradTid(billing, o.id) && <> · <TidText billing={billing} orderId={o.id} /></>}
           </div>
         </div>
         <span style={{ ...S.statusPill, whiteSpace: "nowrap", fontWeight: 600 }}>
@@ -5459,7 +5487,8 @@ function DebiteringOrderCard({ order: o, billing, propertyName, isOpen, onToggle
         <div style={S.issueDetails}>
           {o.description && <div style={{ ...S.rowSub, marginTop: 0 }}>{o.description}</div>}
           <div style={{ ...S.rowSub, marginTop: 8 }}>
-            {logged} h loggat · {unbilled} h att fakturera{o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
+            <TidText billing={billing} orderId={o.id} />
+            {o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
             {o.billCount > 0 && ` · Bil ${o.billCount} st`}
             {unbilledPurchase > 0 && ` · Inköp ${unbilledPurchase.toLocaleString("sv-SE")} kr att fakturera`}
             {unbilledFixed > 0 && ` · Fast pris ${unbilledFixed.toLocaleString("sv-SE")} kr att fakturera`}
@@ -5561,7 +5590,7 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
         entries={billing.entriesFor(openOrder.id).sort((a, b) => (a.date < b.date ? 1 : -1))}
         purchases={billing.purchasesFor(openOrder.id).slice().sort((a, b) => (a.date < b.date ? 1 : -1))}
         basisList={invoiceBasis.filter((b) => b.orderId === openOrder.id).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))}
-        loggedHours={billing.loggedHours(openOrder.id)}
+        invoicedHours={billing.invoicedHours(openOrder.id)}
         unbilledHours={billing.unbilledHours(openOrder.id)}
         unbilledPurchaseCost={billing.unbilledPurchaseCost(openOrder.id)}
         knownSuppliers={billing.knownSuppliers()}
@@ -5627,7 +5656,13 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
       ? `Inkom ${fmtDate(o.reportedDate)} · makulerad ${fmtDate(o.cancelledAt)} av ${o.cancelledBy}`
       : o.status === "Klar"
       ? `Inkom ${fmtDate(o.reportedDate)} · klarmarkerad ${fmtDate(o.completedAt)}`
-      : `Inkom ${fmtDate(o.reportedDate)}${logged ? ` · ${logged} h loggat` : ""}`;
+      : `Inkom ${fmtDate(o.reportedDate)}`;
+    // Pågående ordrar visar alltid sin tid på raden, klarmarkerade bara om
+    // ordern är delfakturerad och har timmar kvar.
+    const visaTid =
+      !o.cancelled &&
+      logged > 0 &&
+      (o.status !== "Klar" || (billing.unbilledHours(o.id) > 0 && harFaktureradTid(billing, o.id)));
 
     return (
       <div key={o.id} style={{ ...S.issueCard, ...cardTint }}>
@@ -5639,7 +5674,10 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
               <span style={S.orderNumberTag}>#{o.orderNumber}</span> {o.title}
               {showPropertyTag && <span style={S.propertyTag}>{propName(o.propertyId)}</span>}
             </div>
-            <div style={S.issueMeta}>{meta}</div>
+            <div style={S.issueMeta}>
+              {meta}
+              {visaTid && <> · <TidText billing={billing} orderId={o.id} /></>}
+            </div>
           </div>
           <span style={{ ...S.statusPill, ...ORDER_STATUS_PILL[statusLabel], whiteSpace: "nowrap" }}>
             {statusLabel}
@@ -5661,7 +5699,8 @@ function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder,
 
             <div style={{ ...S.rowSub, marginTop: 8 }}>
               {fixed > 0 && `Fast pris ${fixed.toLocaleString("sv-SE")} kr exkl. moms · `}
-              {logged} h loggat{o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
+              <TidText billing={billing} orderId={o.id} />
+              {o.priceCategory ? ` · ${o.priceCategory} (${billing.rateFor(o)} kr/h)` : ""}
               {o.billCount > 0 && ` · Bil ${o.billCount} st`}
             </div>
 
@@ -5936,7 +5975,7 @@ function OrderDetail({
   entries,
   purchases = [],
   basisList,
-  loggedHours,
+  invoicedHours,
   unbilledHours,
   unbilledPurchaseCost = 0,
   knownSuppliers = [],
@@ -6092,12 +6131,12 @@ function OrderDetail({
 
       <div style={S.statGrid}>
         <div style={S.statCard}>
-          <div style={S.statValue}>{loggedHours}</div>
-          <div style={S.statLabel}>Totalt loggat (h)</div>
+          <div style={S.statValue}>{avrundaTimmar(invoicedHours)}</div>
+          <div style={S.statLabel}>Totalt fakturerat (h)</div>
         </div>
         <div style={S.statCard}>
-          <div style={{ ...S.statValue, color: "#86641F" }}>{unbilledHours}</div>
-          <div style={S.statLabel}>Att fakturera (h)</div>
+          <div style={{ ...S.statValue, color: "#86641F" }}>{avrundaTimmar(unbilledHours)}</div>
+          <div style={S.statLabel}>Loggat (h)</div>
         </div>
         {purchases.length > 0 && (
           <div style={S.statCard}>
@@ -6347,7 +6386,7 @@ function OrderDetail({
                 <div>
                   <div style={S.taskCardTitle}>Underlag {fmtDate(b.createdAt)}</div>
                   <div style={S.rowSub}>
-                    Loggat {b.loggedHours} h · av {b.createdBy}
+                    Registrerat {b.loggedHours} h · av {b.createdBy}
                     {b.billCount > 0 && ` · Bil ${b.billCount} st à ${b.billRate} kr`}
                     {(b.purchases || []).length > 0 &&
                       ` · ${b.purchases.length} inköp (${basisPurchaseAmount(b).toLocaleString("sv-SE")} kr)`}

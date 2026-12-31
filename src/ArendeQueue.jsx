@@ -59,7 +59,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
   // grupperas. Det är själva poängen: inget ska försvinna ur loggen.
   const allOrdersForType = (state.billableOrders || []).filter((o) => ids.has(o.propertyId) && o.type === type);
   const filteredAll = filterOrders(allOrdersForType, { category: filterCategory }).filter(
-    (o) => filterProperty === "alla" || o.propertyId === filterProperty
+    (o) => !ids.has(filterProperty) || o.propertyId === filterProperty
   );
 
   const pending = filteredAll.filter((o) => o.status !== "Klar" && !o.cancelled);
@@ -72,7 +72,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
 
   const openOrder = openOrderId ? filteredAll.find((o) => o.id === openOrderId) : null;
 
-  if (printingBasis) {
+  if (printingBasis && invoiceBasis.some((b) => b.id === printingBasis.basis.id)) {
     return (
       <PrintableBasis
         basis={printingBasis.basis}

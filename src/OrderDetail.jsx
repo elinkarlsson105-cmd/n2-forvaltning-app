@@ -446,6 +446,8 @@ export function OrderDetail({
 
       {allowInvoicing && order.status === "Klar" && showBasisForm && (
         <BasisForm
+          // Ändras tid, pris eller inköp medan formuläret är öppet börjar det om med det nya.
+          key={JSON.stringify([timRader, bilRader, unbilledPurchases, unbilledFixed, markupPct])}
           suggestedHours={unbilledHours}
           timRader={timRader}
           bilRader={bilRader}

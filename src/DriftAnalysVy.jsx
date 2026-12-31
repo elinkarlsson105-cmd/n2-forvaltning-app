@@ -116,6 +116,7 @@ function KommentarFalt({ label, placeholder, saved, draft, onDraft, onSave, comp
           style={{ ...S.input, minHeight: compact ? 58 : 96, resize: "vertical", fieldSizing: "content" }}
           maxLength={compact ? 500 : 1500}
           value={text}
+          data-sparat={!changed}
           onChange={(e) => onDraft(e.target.value)}
           placeholder={placeholder}
         />

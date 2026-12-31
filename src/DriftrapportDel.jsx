@@ -3,6 +3,7 @@ import { todayISO, fmtDate, fmtDateFull, monthLabel } from "./datum.js";
 import { GLOBAL_CSS, S } from "./utseende.js";
 import { savedText, EmptyNote } from "./gemensamt.jsx";
 import { loggaUt } from "./Utloggning.jsx";
+import { harHalvskrivet } from "./halvskrivet.js";
 import { DRIFT_TABS } from "./rapporter.js";
 import { DriftGuide } from "./DriftGuide.jsx";
 import { DriftAnalysVy } from "./DriftAnalysVy.jsx";
@@ -17,18 +18,19 @@ const currentPath = () => window.location.pathname.replace(/\/+$/, "") || "/";
 // Adressen styr vilken del av appen som visas, så att telefonens och
 // webbläsarens bakåtknapp fungerar och en förenings rapport går att bokmärka.
 export function usePath() {
-  const [path, setPath] = useState(currentPath);
+  // behall: något var halvskrivet när adressen byttes, så vyn man lämnar ska ligga kvar.
+  const [{ path, behall }, setPath] = useState(() => ({ path: currentPath(), behall: false }));
   useEffect(() => {
-    const sync = () => setPath(currentPath());
+    const sync = () => setPath({ path: currentPath(), behall: harHalvskrivet(document) });
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
   const goTo = useCallback((to) => {
     window.history.pushState(null, "", to);
-    setPath(currentPath());
+    setPath({ path: currentPath(), behall: harHalvskrivet(document) });
     window.scrollTo(0, 0);
   }, []);
-  return [path, goTo];
+  return [path, goTo, behall];
 }
 
 // Startsidan listar föreningarna. Väljer man en öppnas dess driftrapporter.

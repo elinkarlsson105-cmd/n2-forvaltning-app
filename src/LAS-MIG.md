@@ -8,6 +8,6 @@ Alla filer ligger direkt i mappen `src`, så att de går att ladda upp på samma
 - **En order:** `ArendeQueue.jsx` (listan i Felanmälan och Tilläggstjänster), `OrderDetail.jsx`, `OrderUppgifter.jsx` (ändra uppgifter), `MarkeraKlar.jsx`, `TidText.jsx`, `TimeEntryForm.jsx`, `PurchaseEntryForm.jsx`, `BasisForm.jsx`, `Underlag.jsx` (PDF och mejl)
 - **Förening:** `OrganizationForm.jsx`, `Dokument.jsx`, `TaBortForening.jsx`
 - **Driftrapport:** `DriftrapportDel.jsx`, `DriftGuide.jsx`, `Driftrapporter.jsx`, `UtilityReportForm.jsx`, `DriftAnalysVy.jsx`, `DriftRapportVy.jsx`, `GraddagarPanel.jsx`, `FlerarsMatris.jsx`, `MatarePanel.jsx`, `HistorikPanel.jsx`, `rapporter.js`, `analys.js`, `filer.js` (PDF och Excel)
-- **Beräkningar och sparning:** `sparning.js` (Supabase), `osparat.js` och `OsparatRuta.jsx` (det som inte hann sparas), `data.js`, `underlag.js`, `checklistor.js`, `priser.js` (priser och från när de gäller), `energi.js`, `matare.js`, `datum.js`, `hjalp.js`, `konstanter.js`, `logga.js`, `pdfTypsnitt.js`
+- **Beräkningar och sparning:** `sparning.js` (Supabase), `halvskrivet.js` (formulär som inte är sparade), `osparat.js` och `OsparatRuta.jsx` (det som inte hann sparas), `data.js`, `underlag.js`, `checklistor.js`, `priser.js` (priser och från när de gäller), `energi.js`, `matare.js`, `datum.js`, `hjalp.js`, `konstanter.js`, `logga.js`, `pdfTypsnitt.js`
 
 Tillsyner är en egen app i `public/besiktning.html`.

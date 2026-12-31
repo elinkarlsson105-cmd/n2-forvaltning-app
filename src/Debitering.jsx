@@ -50,7 +50,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
   const orders = (state.billableOrders || []).filter((o) => ids.has(o.propertyId) && (o.status === "Klar" || hasBasis(o.id)));
 
   const filteredOrders = filterOrders(orders, { type: filterType, category: filterCategory }).filter(
-    (o) => filterProperty === "alla" || o.propertyId === filterProperty
+    (o) => !ids.has(filterProperty) || o.propertyId === filterProperty
   );
   const filteredOrderIds = new Set(filteredOrders.map((o) => o.id));
   const klara = filteredOrders.filter((o) => o.status === "Klar" && !o.cancelled);
@@ -100,7 +100,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
 
   const openOrder = openOrderId ? orders.find((o) => o.id === openOrderId) : null;
 
-  if (printingBasis) {
+  if (printingBasis && invoiceBasis.some((b) => b.id === printingBasis.basis.id)) {
     return (
       <PrintableBasis
         basis={printingBasis.basis}

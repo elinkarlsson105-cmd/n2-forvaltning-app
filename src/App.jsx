@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "./lib/supabaseClient";
 import { uid } from "./hjalp.js";
 import { useAppState } from "./sparning.js";
@@ -8,6 +8,7 @@ import { FONT_IMPORT, GLOBAL_CSS, S } from "./utseende.js";
 import { Modal } from "./gemensamt.jsx";
 import { Header } from "./Header.jsx";
 import { loggaUt, LoggaUtRuta } from "./Utloggning.jsx";
+import { harHalvskrivet, varnaVidStangning } from "./halvskrivet.js";
 import { OsparatRuta } from "./OsparatRuta.jsx";
 import { LoginScreen } from "./LoginScreen.jsx";
 import { PublicFelanmalanForm } from "./PublicFelanmalan.jsx";
@@ -79,14 +80,32 @@ function AuthenticatedApp({ session }) {
   const { state, setState, loading, loadError, reload, saving, error, retry, lastSavedAt, osparat, sparaOsparat, slangOsparat } = useAppState(session.user.id);
   const [propertyId, setPropertyId] = useState("all");
   const actorName = session.user.email;
-  const [tab, setTab] = useState("oversikt");
+  const [tab, setTabNu] = useState("oversikt");
+  // Flikar med något halvskrivet ligger kvar dolda när man byter flik.
+  const [kvarFlikar, setKvarFlikar] = useState(() => new Set());
+  const setTab = (id) => {
+    if (id === tab) return;
+    const halvskrivet = harHalvskrivet(document.querySelector(`[data-flik="${tab}"]`));
+    setKvarFlikar((k) => new Set([...k].filter((x) => x !== tab).concat(halvskrivet ? tab : [])));
+    setTabNu(id);
+  };
   // Standalone-läget avgörs vid start och styr om navigeringen visas som
   // hamburgermeny (installerad app) eller som flikrad (webbläsare).
   const [isStandalone] = useState(detectStandalone);
   const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(varnaVidStangning, []);
   const [toast, setToast] = useState(null);
   const [orgModal, setOrgModal] = useState(null); // null | "list" | "add" | { editId }
-  const [path, goTo] = usePath();
+  const [path, goTo, behall] = usePath();
+  // Driftrapport och resten av appen har var sin vy. Den man lämnar ligger kvar dold
+  // om något är halvskrivet.
+  const iDrift = path === DRIFT_PATH || path.startsWith(`${DRIFT_PATH}/`);
+  const driftPath = useRef(null);
+  const n2Visad = useRef(false);
+  if (iDrift) driftPath.current = path;
+  else if (!behall) driftPath.current = null;
+  if (!iDrift) n2Visad.current = true;
+  else if (!behall) n2Visad.current = false;
 
   useEffect(() => {
     if (toast) {
@@ -149,24 +168,6 @@ function AuthenticatedApp({ session }) {
 
   const properties = state.properties;
   const organizations = state.organizations || [];
-
-  if (path === DRIFT_PATH || path.startsWith(`${DRIFT_PATH}/`)) {
-    return (
-      <DriftrapportDel
-        state={state}
-        setState={setState}
-        sub={path.slice(DRIFT_PATH.length + 1)}
-        goTo={goTo}
-        actor={actorName}
-        notify={notify}
-        saving={saving}
-        lastSavedAt={lastSavedAt}
-        error={error}
-        retry={retry}
-        toast={toast}
-      />
-    );
-  }
 
   // propertyId kan ha två former:
   //   "all"          — samtliga föreningar
@@ -267,6 +268,8 @@ function AuthenticatedApp({ session }) {
     notify("Förening raderad");
   };
 
+  const visaFlik = (id) => tab === id || kvarFlikar.has(id);
+
   const tabs = [
     { id: "oversikt", label: "Översikt" },
     { id: "checklistor", label: "Checklistor" },
@@ -279,191 +282,228 @@ function AuthenticatedApp({ session }) {
     // arbetsflödet. Tillsyner är en egen app i public/besiktning.html som delar inloggning
     // och databas med N2-appen. Driftrapport ligger kvar här och byter bara vy, så att
     // en sparning som pågår aldrig avbryts av en sidladdning.
-    { id: "driftrapport", label: "Driftrapport", open: () => goTo(DRIFT_PATH), first: true },
+    { id: "driftrapport", label: "Driftrapport", open: () => goTo(driftPath.current || DRIFT_PATH), first: true },
     { id: "besiktning", label: "Tillsyner", open: () => window.location.assign("/besiktning.html") },
   ];
 
 
   return (
-    <div style={S.app}>
-      <style>{GLOBAL_CSS}</style>
-
-      <Header
-        properties={properties}
-        organizations={organizations}
-        propertyId={propertyId}
-        setPropertyId={setPropertyId}
-        onAddNew={() => setOrgModal("add")}
-        userEmail={actorName}
-        onLogout={loggaUt}
-        saving={saving}
-        lastSavedAt={lastSavedAt}
-      />
-
-      {properties.length === 0 ? (
-        <main style={S.main} className="fk-scroll">
-          <div style={{ maxWidth: 560, margin: "40px auto 0" }}>
-            <div style={{ ...S.cardHeading, fontSize: 28, marginBottom: 6 }}>
-              Välkommen! Lägg till er första bostadsrättsförening
-            </div>
-            <div style={{ ...S.rowSub, marginBottom: 16 }}>
-              Allt i appen utgår från föreningen. Fyll i föreningskortet så skapas dess
-              fastighet automatiskt — har föreningen flera hus lägger du till dem efteråt
-              under Fastigheter.
-            </div>
-            <OrganizationForm onSubmit={saveOrganizationForm} onCancel={null} />
-          </div>
-        </main>
-      ) : (
-        <>
-          {isStandalone ? (
-            <div style={S.menuBarWrap}>
-              <div style={S.menuBar}>
-                <button
-                  type="button"
-                  className="fk-btn"
-                  onClick={() => setMenuOpen((o) => !o)}
-                  style={S.hamburgerBtn}
-                  aria-label={menuOpen ? "Stäng meny" : "Öppna meny"}
-                  aria-expanded={menuOpen}
-                >
-                  <span style={S.hamburgerIcon}>{menuOpen ? "✕" : "☰"}</span>
-                  <span style={S.menuBarLabel}>
-                    {tabs.find((t) => t.id === tab)?.label || "Meny"}
-                  </span>
-                </button>
-              </div>
-              {menuOpen && (
-                <>
-                  <div style={S.menuBackdrop} onClick={() => setMenuOpen(false)} />
-                  <nav style={S.menuPanel} className="fk-scroll">
-                    {tabs.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        className="fk-tab-btn"
-                        onClick={() => {
-                          if (t.open) t.open();
-                          else setTab(t.id);
-                          setMenuOpen(false);
-                        }}
-                        style={{ ...S.menuItem, ...(tab === t.id ? S.menuItemActive : {}), ...(t.open ? S.menuItemOwn : {}), ...(t.first ? S.menuItemSeparate : {}) }}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </nav>
-                </>
-              )}
-            </div>
-          ) : (
-            <nav style={S.tabRow} className="fk-scroll">
-              {tabs.map((t) => (
-                <button
-                  key={t.id}
-                  className="fk-tab-btn"
-                  onClick={() => (t.open ? t.open() : setTab(t.id))}
-                  style={{ ...S.tabBtn, ...(tab === t.id ? S.tabBtnActive : {}), ...(t.open ? S.tabBtnOwn : {}), ...(t.first ? S.tabBtnSeparate : {}) }}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </nav>
-          )}
-
-          <main style={S.main} className="fk-scroll">
-            {tab === "oversikt" && (
-              <Oversikt
-                state={state}
-                scopedProps={scopedProps}
-                selectedProperty={selectedProperty}
-                selectedOrg={selectedOrg}
-                setTab={setTab}
-                onEditOrg={() => setOrgModal({ editId: selectedOrg.id })}
-                onRemoveOrg={removeOrganization}
-              />
-            )}
-            {tab === "checklistor" && (
-              <Checklistor
-                state={state}
-                setState={setState}
-                scopedProps={scopedProps}
-                actor={actorName}
-                notify={notify}
-              />
-            )}
-            {tab === "arenden" && (
-              <Arenden
-                state={state}
-                setState={setState}
-                scopedProps={scopedProps}
-                actor={actorName}
-                notify={notify}
-              />
-            )}
-            {tab === "felanmalan" && (
-              <ArendeQueue
-                type="felanmalan"
-                title="Felanmälningar"
-                newLabel="+ Ny felanmälan"
-                titleFieldLabel="Vad är felet?"
-                titlePlaceholder="t.ex. Läckande stamledning"
-                emptyText="Inga pågående felanmälningar. Registrera en, och klarmarkera när jobbet är utfört — då flyttas den till Debitering."
-                state={state}
-                scopedProps={scopedProps}
-                billing={billing}
-                notify={notify}
-              />
-            )}
-            {tab === "tillaggstjanst" && (
-              <ArendeQueue
-                type="tillaggstjanst"
-                title="Tilläggstjänster"
-                newLabel="+ Ny tilläggstjänst"
-                titleFieldLabel="Vad gäller tjänsten?"
-                titlePlaceholder="t.ex. Extra röjning på begäran"
-                emptyText="Inga pågående tilläggstjänster. Registrera en, och klarmarkera när jobbet är utfört — då flyttas den till Debitering."
-                state={state}
-                scopedProps={scopedProps}
-                billing={billing}
-                notify={notify}
-              />
-            )}
-            {tab === "debitering" && (
-              <Debitering
-                state={state}
-                scopedProps={scopedProps}
-                billing={billing}
-                notify={notify}
-              />
-            )}
-            {tab === "backup" && (
-              <Backup state={state} setState={setState} notify={notify} lastSavedAt={lastSavedAt} />
-            )}
-          </main>
-        </>
-      )}
-
-      {orgModal && (
-        <Modal onClose={() => setOrgModal(null)}>
-          <div style={{ ...S.cardHeading, fontSize: 28, marginBottom: 14 }}>
-            {orgModal === "add" ? "Ny förening" : "Redigera förening"}
-          </div>
-          <OrganizationForm
-            initial={orgModal === "add" ? null : organizations.find((o) => o.id === orgModal.editId)}
-            onSubmit={saveOrganizationForm}
-            onCancel={() => setOrgModal(null)}
+    <>
+      {driftPath.current && (
+        <div hidden={!iDrift}>
+          <DriftrapportDel
+            state={state}
+            setState={setState}
+            sub={driftPath.current.slice(DRIFT_PATH.length + 1)}
+            goTo={goTo}
+            actor={actorName}
+            notify={notify}
+            saving={saving}
+            lastSavedAt={lastSavedAt}
+            error={error}
+            retry={retry}
+            toast={toast}
           />
-        </Modal>
-      )}
-
-      {error && (
-        <div style={S.errorBar}>
-          {error}
-          <button onClick={retry} style={S.retryBtn}>Försök spara igen</button>
         </div>
       )}
-      {toast && <div style={S.toast}>{toast}</div>}
-    </div>
+      {n2Visad.current && (
+        <div hidden={iDrift}>
+        <div style={S.app}>
+          <style>{GLOBAL_CSS}</style>
+
+          <Header
+            properties={properties}
+            organizations={organizations}
+            propertyId={propertyId}
+            setPropertyId={setPropertyId}
+            onAddNew={() => setOrgModal("add")}
+            userEmail={actorName}
+            onLogout={loggaUt}
+            saving={saving}
+            lastSavedAt={lastSavedAt}
+          />
+
+          {properties.length === 0 ? (
+            <main style={S.main} className="fk-scroll">
+              <div style={{ maxWidth: 560, margin: "40px auto 0" }}>
+                <div style={{ ...S.cardHeading, fontSize: 28, marginBottom: 6 }}>
+                  Välkommen! Lägg till er första bostadsrättsförening
+                </div>
+                <div style={{ ...S.rowSub, marginBottom: 16 }}>
+                  Allt i appen utgår från föreningen. Fyll i föreningskortet så skapas dess
+                  fastighet automatiskt — har föreningen flera hus lägger du till dem efteråt
+                  under Fastigheter.
+                </div>
+                <OrganizationForm onSubmit={saveOrganizationForm} onCancel={null} />
+              </div>
+            </main>
+          ) : (
+            <>
+              {isStandalone ? (
+                <div style={S.menuBarWrap}>
+                  <div style={S.menuBar}>
+                    <button
+                      type="button"
+                      className="fk-btn"
+                      onClick={() => setMenuOpen((o) => !o)}
+                      style={S.hamburgerBtn}
+                      aria-label={menuOpen ? "Stäng meny" : "Öppna meny"}
+                      aria-expanded={menuOpen}
+                    >
+                      <span style={S.hamburgerIcon}>{menuOpen ? "✕" : "☰"}</span>
+                      <span style={S.menuBarLabel}>
+                        {tabs.find((t) => t.id === tab)?.label || "Meny"}
+                      </span>
+                    </button>
+                  </div>
+                  {menuOpen && (
+                    <>
+                      <div style={S.menuBackdrop} onClick={() => setMenuOpen(false)} />
+                      <nav style={S.menuPanel} className="fk-scroll">
+                        {tabs.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            className="fk-tab-btn"
+                            onClick={() => {
+                              if (t.open) t.open();
+                              else setTab(t.id);
+                              setMenuOpen(false);
+                            }}
+                            style={{ ...S.menuItem, ...(tab === t.id ? S.menuItemActive : {}), ...(t.open ? S.menuItemOwn : {}), ...(t.first ? S.menuItemSeparate : {}) }}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </nav>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <nav style={S.tabRow} className="fk-scroll">
+                  {tabs.map((t) => (
+                    <button
+                      key={t.id}
+                      className="fk-tab-btn"
+                      onClick={() => (t.open ? t.open() : setTab(t.id))}
+                      style={{ ...S.tabBtn, ...(tab === t.id ? S.tabBtnActive : {}), ...(t.open ? S.tabBtnOwn : {}), ...(t.first ? S.tabBtnSeparate : {}) }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </nav>
+              )}
+
+              <main style={S.main} className="fk-scroll">
+                {visaFlik("oversikt") && (
+                  <div data-flik="oversikt" hidden={tab !== "oversikt"}>
+                    <Oversikt
+                      state={state}
+                      scopedProps={scopedProps}
+                      selectedProperty={selectedProperty}
+                      selectedOrg={selectedOrg}
+                      setTab={setTab}
+                      onEditOrg={() => setOrgModal({ editId: selectedOrg.id })}
+                      onRemoveOrg={removeOrganization}
+                    />
+                  </div>
+                )}
+                {visaFlik("checklistor") && (
+                  <div data-flik="checklistor" hidden={tab !== "checklistor"}>
+                    <Checklistor
+                      state={state}
+                      setState={setState}
+                      scopedProps={scopedProps}
+                      actor={actorName}
+                      notify={notify}
+                    />
+                  </div>
+                )}
+                {visaFlik("arenden") && (
+                  <div data-flik="arenden" hidden={tab !== "arenden"}>
+                    <Arenden
+                      state={state}
+                      setState={setState}
+                      scopedProps={scopedProps}
+                      actor={actorName}
+                      notify={notify}
+                    />
+                  </div>
+                )}
+                {visaFlik("felanmalan") && (
+                  <div data-flik="felanmalan" hidden={tab !== "felanmalan"}>
+                    <ArendeQueue
+                      type="felanmalan"
+                      title="Felanmälningar"
+                      newLabel="+ Ny felanmälan"
+                      titleFieldLabel="Vad är felet?"
+                      titlePlaceholder="t.ex. Läckande stamledning"
+                      emptyText="Inga pågående felanmälningar. Registrera en, och klarmarkera när jobbet är utfört — då flyttas den till Debitering."
+                      state={state}
+                      scopedProps={scopedProps}
+                      billing={billing}
+                      notify={notify}
+                    />
+                  </div>
+                )}
+                {visaFlik("tillaggstjanst") && (
+                  <div data-flik="tillaggstjanst" hidden={tab !== "tillaggstjanst"}>
+                    <ArendeQueue
+                      type="tillaggstjanst"
+                      title="Tilläggstjänster"
+                      newLabel="+ Ny tilläggstjänst"
+                      titleFieldLabel="Vad gäller tjänsten?"
+                      titlePlaceholder="t.ex. Extra röjning på begäran"
+                      emptyText="Inga pågående tilläggstjänster. Registrera en, och klarmarkera när jobbet är utfört — då flyttas den till Debitering."
+                      state={state}
+                      scopedProps={scopedProps}
+                      billing={billing}
+                      notify={notify}
+                    />
+                  </div>
+                )}
+                {visaFlik("debitering") && (
+                  <div data-flik="debitering" hidden={tab !== "debitering"}>
+                    <Debitering
+                      state={state}
+                      scopedProps={scopedProps}
+                      billing={billing}
+                      notify={notify}
+                    />
+                  </div>
+                )}
+                {visaFlik("backup") && (
+                  <div data-flik="backup" hidden={tab !== "backup"}>
+                    <Backup state={state} setState={setState} notify={notify} lastSavedAt={lastSavedAt} />
+                  </div>
+                )}
+              </main>
+            </>
+          )}
+
+          {orgModal && (
+            <Modal onClose={() => setOrgModal(null)}>
+              <div style={{ ...S.cardHeading, fontSize: 28, marginBottom: 14 }}>
+                {orgModal === "add" ? "Ny förening" : "Redigera förening"}
+              </div>
+              <OrganizationForm
+                initial={orgModal === "add" ? null : organizations.find((o) => o.id === orgModal.editId)}
+                onSubmit={saveOrganizationForm}
+                onCancel={() => setOrgModal(null)}
+              />
+            </Modal>
+          )}
+
+          {error && (
+            <div style={S.errorBar}>
+              {error}
+              <button onClick={retry} style={S.retryBtn}>Försök spara igen</button>
+            </div>
+          )}
+          {toast && <div style={S.toast}>{toast}</div>}
+        </div>
+        </div>
+      )}
+    </>
   );
 }

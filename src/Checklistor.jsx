@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   todayISO,
   addDays,
@@ -29,8 +29,14 @@ import { S } from "./utseende.js";
 import { EmptyNote, PropertyPicker, useForening } from "./gemensamt.jsx";
 import { NarValj, narFalt, narOk, StartDatumRad } from "./StartDatum.jsx";
 
-export function Checklistor({ state, setState, scopedProps, actor, notify }) {
+export function Checklistor({ state, setState, scopedProps, actor, notify, oppnaId, onOppnad }) {
   const [showForm, setShowForm] = useState(false);
+  // Rulla fram till checklistan som valdes i översikten.
+  useEffect(() => {
+    if (!oppnaId) return;
+    onOppnad();
+    requestAnimationFrame(() => document.getElementById(`lista-${oppnaId}`)?.scrollIntoView({ block: "start" }));
+  }, [oppnaId]);
   const ids = new Set(scopedProps.map((p) => p.id));
   const showPropertyTag = scopedProps.length > 1;
   const propName = (id) => state.properties.find((p) => p.id === id)?.name || "";
@@ -406,7 +412,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
             const harHistorik = hasConfirmedRuns(tmpl.id);
             const kanAndraNar = !harHistorik || gi === "år";
             return (
-              <div key={tmpl.id} style={S.checklistCard}>
+              <div key={tmpl.id} id={`lista-${tmpl.id}`} style={S.checklistCard}>
                 <div style={S.checklistHead}>
                   <div>
                     <div style={S.taskCardTitle}>

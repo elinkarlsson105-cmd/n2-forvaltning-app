@@ -17,7 +17,7 @@ import { StatCard, EmptyNote } from "./gemensamt.jsx";
 import { OrgDocuments } from "./Dokument.jsx";
 import { TaBortForening } from "./TaBortForening.jsx";
 
-export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, setTab, onEditOrg, onRemoveOrg }) {
+export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, billing, setTab, onVisaForening, onOppna, onEditOrg, onRemoveOrg }) {
   const ids = new Set(scopedProps.map((p) => p.id));
   const issues = state.issues.filter((i) => ids.has(i.propertyId));
   const orders = state.billableOrders || [];
@@ -88,7 +88,15 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
   const openIssues = issues.filter((i) => i.status !== "Klar");
   const openFelanmalan = orders.filter((o) => ids.has(o.propertyId) && o.type === "felanmalan" && o.status !== "Klar" && !o.cancelled);
   const openTillaggstjanst = orders.filter((o) => ids.has(o.propertyId) && o.type === "tillaggstjanst" && o.status !== "Klar" && !o.cancelled);
+  // Samma urval och belopp som under "att fakturera" i Debitering.
+  const attFakturera = orders.filter((o) => ids.has(o.propertyId) && o.status === "Klar" && !o.cancelled && billing.harAttFakturera(o.id));
+  const attFaktureraKr = attFakturera.reduce(
+    (s, o) => s + billing.unbilledHoursAmount(o) + billing.unbilledPurchaseCost(o.id) + billing.unbilledFixedAmount(o.id) + billing.unbilledBilAmount(o.id),
+    0
+  );
 
+  // Smala rubriker, så att orden får plats hela på telefonen.
+  const smalTh = { ...S.matrixTh, letterSpacing: 0, padding: "4px 1px", overflowWrap: "normal", wordBreak: "normal" };
   const propName = (id) => state.properties.find((p) => p.id === id)?.name || "";
 
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -238,26 +246,28 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
         <div style={{ ...S.panel, marginBottom: 18 }}>
           <h2 style={{ ...S.h2, marginBottom: 4 }}>Alla föreningar</h2>
           <div style={{ ...S.rowSub, marginBottom: 12 }}>
-            Sammanställning över samtliga {scopedProps.length} föreningar. Välj en förening i listan högst upp för att se enbart den.
+            Sammanställning över samtliga {scopedProps.length} föreningar. Välj en förening i listan högst upp för att se enbart den, eller tryck på ett namn eller en siffra.
           </div>
           {scopedProps.length === 0 ? (
             <EmptyNote text="Inga föreningar ännu." />
           ) : (
             <table style={S.matrix}>
               <colgroup>
-                <col style={{ width: "32%" }} />
-                <col style={{ width: "17%" }} />
-                <col style={{ width: "17%" }} />
-                <col style={{ width: "17%" }} />
-                <col style={{ width: "17%" }} />
+                <col style={{ width: "26%" }} />
+                <col style={{ width: "14.8%" }} />
+                <col style={{ width: "14.8%" }} />
+                <col style={{ width: "14.8%" }} />
+                <col style={{ width: "14.8%" }} />
+                <col style={{ width: "14.8%" }} />
               </colgroup>
               <thead>
                 <tr>
                   <th style={{ ...S.matrixTh, textAlign: "left" }}>Förening</th>
-                  <th style={S.matrixTh}>Pricka av</th>
-                  <th style={S.matrixTh}>Ärenden</th>
-                  <th style={S.matrixTh}>Felanm.</th>
-                  <th style={S.matrixTh}>Tillägg</th>
+                  <th style={smalTh}>Pricka av</th>
+                  <th style={smalTh}>Ärende</th>
+                  <th style={smalTh}>Felanm.</th>
+                  <th style={smalTh}>Tillägg</th>
+                  <th style={smalTh}>Fakt.</th>
                 </tr>
               </thead>
               <tbody>
@@ -266,19 +276,41 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
                   const pOpenIssues = issues.filter((i) => i.propertyId === p.id && i.status !== "Klar").length;
                   const pOpenFelanmalan = openFelanmalan.filter((o) => o.propertyId === p.id).length;
                   const pOpenTillaggstjanst = openTillaggstjanst.filter((o) => o.propertyId === p.id).length;
-                  const cell = (v, warn) => ({
-                    ...S.matrixTd,
-                    textAlign: "center",
-                    color: v > 0 ? (warn ? "#A62F1E" : "#1C1915") : "#A3967F",
-                    fontWeight: v > 0 ? 700 : 400,
-                  });
+                  const pAttFakturera = attFakturera.filter((o) => o.propertyId === p.id).length;
+                  const cell = (v, farg, flik, vad) => (
+                    <td style={{ ...S.matrixTd, textAlign: "center", padding: 0, color: "#A3967F" }}>
+                      {v > 0 ? (
+                        <button
+                          type="button"
+                          className="fk-btn"
+                          onClick={() => onVisaForening(p.id, flik)}
+                          aria-label={`${p.name}: ${v} ${vad}`}
+                          style={{ width: "100%", minHeight: 44, background: "transparent", border: "none", padding: 0, fontSize: 13, fontWeight: 700, color: farg }}
+                        >
+                          {v}
+                        </button>
+                      ) : (
+                        0
+                      )}
+                    </td>
+                  );
                   return (
                     <tr key={p.id}>
-                      <td style={{ ...S.matrixTd, textAlign: "left", fontWeight: 600 }}>{p.name}</td>
-                      <td style={cell(pDue, true)}>{pDue}</td>
-                      <td style={cell(pOpenIssues, false)}>{pOpenIssues}</td>
-                      <td style={cell(pOpenFelanmalan, true)}>{pOpenFelanmalan}</td>
-                      <td style={cell(pOpenTillaggstjanst, false)}>{pOpenTillaggstjanst}</td>
+                      <td style={{ ...S.matrixTd, textAlign: "left", padding: 0 }}>
+                        <button
+                          type="button"
+                          className="fk-btn"
+                          onClick={() => onVisaForening(p.id)}
+                          style={{ width: "100%", minHeight: 44, background: "transparent", border: "none", padding: "6px 3px", textAlign: "left", fontSize: 13, fontWeight: 600, color: "#1C1915", overflowWrap: "anywhere" }}
+                        >
+                          {p.name}
+                        </button>
+                      </td>
+                      {cell(pDue, "#A62F1E", "checklistor", "checklistor att pricka av")}
+                      {cell(pOpenIssues, "#1C1915", "arenden", "öppna ärenden")}
+                      {cell(pOpenFelanmalan, "#A62F1E", "felanmalan", "öppna felanmälningar")}
+                      {cell(pOpenTillaggstjanst, "#1C1915", "tillaggstjanst", "öppna tilläggstjänster")}
+                      {cell(pAttFakturera, "#86641F", "debitering", "att fakturera")}
                     </tr>
                   );
                 })}
@@ -313,6 +345,12 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
           tone={openTillaggstjanst.length ? "accent" : "neutral"}
           onClick={() => setTab("tillaggstjanst")}
         />
+        <StatCard
+          label={attFakturera.length ? `Att fakturera, ca ${Math.round(attFaktureraKr).toLocaleString("sv-SE")} kr` : "Att fakturera"}
+          value={attFakturera.length}
+          tone={attFakturera.length ? "accent" : "neutral"}
+          onClick={() => setTab("debitering")}
+        />
       </div>
 
       <section style={S.panel}>
@@ -324,13 +362,19 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
             {(visaAllaListor ? dueNow : dueNow.slice(0, 8)).map((c) => (
               <li key={c.template.id} style={S.rowItem}>
                 <span style={{ ...S.dot, background: c.missedPrev ? "#A62F1E" : "#96600A" }} />
-                <span style={{ flex: 1 }}>
+                <button
+                  type="button"
+                  className="fk-btn"
+                  onClick={() => onOppna({ flik: "checklistor", id: c.template.id, propertyId: c.template.propertyId })}
+                  style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", padding: 0, textAlign: "left", color: "inherit" }}
+                >
                   <div style={S.rowTitle}>{c.template.title}</div>
                   <div style={S.rowSub}>
                     {propName(c.template.propertyId)} · {c.subText}
                     {!c.dep && c.missedPrev ? " · även föregående missad" : ""}
                   </div>
-                </span>
+                </button>
+                <span aria-hidden="true" style={S.issueChevron}>▸</span>
               </li>
             ))}
           </ul>

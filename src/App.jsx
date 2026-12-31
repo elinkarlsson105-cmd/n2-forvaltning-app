@@ -282,6 +282,13 @@ function AuthenticatedApp({ session }) {
     setTab(flik);
   };
 
+  // Från översikten: välj föreningen och gå till fliken, om någon är angiven.
+  const visaForening = (pid, flik) => {
+    const orgId = properties.find((p) => p.id === pid)?.orgId;
+    if (orgId) setPropertyId(`org:${orgId}`);
+    if (flik) setTab(flik);
+  };
+
   const visaFlik = (id) => tab === id || kvarFlikar.has(id);
 
   const tabs = [
@@ -417,7 +424,10 @@ function AuthenticatedApp({ session }) {
                       scopedProps={scopedProps}
                       selectedProperty={selectedProperty}
                       selectedOrg={selectedOrg}
+                      billing={billing}
                       setTab={setTab}
+                      onVisaForening={visaForening}
+                      onOppna={oppnaTraff}
                       onEditOrg={() => setOrgModal({ editId: selectedOrg.id })}
                       onRemoveOrg={removeOrganization}
                     />
@@ -426,6 +436,7 @@ function AuthenticatedApp({ session }) {
                 {visaFlik("checklistor") && (
                   <div data-flik="checklistor" hidden={tab !== "checklistor"}>
                     <Checklistor
+                      {...oppnaIFlik("checklistor")}
                       state={state}
                       setState={setState}
                       scopedProps={scopedProps}

@@ -1688,8 +1688,8 @@ const SORTER = {
 let sok = "", sort = "avflyttning", forening = "", klaraOppen = false;
 const ritaLista = async () => {
   const alla = (await Lagring.lista()).map(uppdateraMall).sort((a, b) => b.andrad - a.andrad);
-  const namnPa = b => b.u.forening?.trim() || "", foreningar = [...new Set(alla.map(namnPa).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
-  if (!foreningar.includes(forening)) forening = "";
+  const namnPa = b => b.u.forening?.trim() || "", foreningar = [...new Set([...Lagring.underlag.foreningar.map(f => f.namn), ...alla.map(namnPa)].filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
+  if (foreningar.length && !foreningar.includes(forening)) forening = "";
   const iForening = b => !forening || namnPa(b) === forening;
   const visa = () => {
     const q = sok.toLowerCase(), traff = alla.filter(b => iForening(b) && (!q || Object.values(b.u).join(" ").toLowerCase().includes(q))), t = traff.filter(b => b.typ === sort);
@@ -1706,7 +1706,7 @@ const ritaLista = async () => {
     const s = SORTER[sort], antal = k => alla.filter(b => b.typ === k && iForening(b)).length;
     vy.innerHTML = `<section class="hero start"><div><h1>Tillsyner</h1><nav class="sorter" aria-label="Sort av tillsyn">${Object.entries(SORTER).map(([k, x]) => `<button data-sort="${k}"${k === sort ? ' aria-current="true"' : ""}>${x.flik}${antal(k) ? ` <span>${antal(k)}</span>` : ""}</button>`).join("")}</nav></div></section>
       <div class="sida"><div class="sortrad"><div><h2>${esc(MALLAR[sort].namn)}</h2><p class="dampad">${s.text}</p></div><button class="btn guld" id="${s.id}" data-ny="${sort}">${s.knapp}</button></div>
-      <div class="sokrad">${foreningar.length > 1 ? `<label class="f">Förening<select id="valdForening"><option value="">Alla föreningar</option>${foreningar.map(n => `<option${n === forening ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}${alla.length > 3 ? `<label class="f">Sök adress, lägenhet eller namn<input id="sok" type="search" value="${esc(sok)}"></label>` : ""}</div><div id="listor"></div><p class="metodrad">${metodLank(s.metod, false, "Så går tillsynen till")}</p></div>`;
+      <div class="sokrad">${foreningar.length ? `<label class="f">Förening<select id="valdForening"><option value="">Alla föreningar</option>${foreningar.map(n => `<option${n === forening ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}${alla.length > 3 ? `<label class="f">Sök adress, lägenhet eller namn<input id="sok" type="search" value="${esc(sok)}"></label>` : ""}</div><div id="listor"></div><p class="metodrad">${metodLank(s.metod, false, "Så går tillsynen till")}</p></div>`;
     $("#valdForening")?.addEventListener("change", e => { forening = e.target.value; rita(); $("#valdForening").focus({ preventScroll: true }); });
     for (const e of vy.querySelectorAll(".sorter [data-sort]")) e.onclick = () => bytSort(e.dataset.sort);
     visa();
@@ -1715,6 +1715,15 @@ const ritaLista = async () => {
       const typ = k.dataset.ny; k.disabled = true;
       const ar = String(new Date().getFullYear()), max = Math.max(0, ...alla.map(b => +(b.u.nr || "").match(new RegExp(`^${ar}-(\\d+)$`))?.[1] || 0));
       bes = { id: nytt(), typ, mall: 3, rum: nyaRum(typ), status: "pagar", skapad: Date.now(), andrad: 0, u: { nr: `${ar}-${String(max + 1).padStart(3, "0")}`, datum: idag(), kontrollant: alla.find(b => b.typ === typ)?.u.kontrollant || "N2 Fastighetsservice och Förvaltning AB" }, punkter: {}, omraden: {}, sign: {}, ...(typ === "overgripande" ? { tid: {} } : { tid: { pris: "" }, order_id: "", pris: "TEK" }) };
+      // föreningen man har valt på startsidan följer med till den nya tillsynen
+      const f = forening && Lagring.underlag.foreningar.find(x => x.namn === forening);
+      if (f) {
+        const forra = typ === "avflyttning" && alla.find(b => b.typ === typ && b.u.property_id === f.id);
+        Object.assign(bes.u, { forening: f.namn, property_id: f.id }, f.adress && { adress: f.adress });
+        const fyllda = forra ? ["vent", "bestallare"].filter(k => forra.u[k]) : [];
+        fyllda.forEach(k => bes.u[k] = forra.u[k]);
+        if (fyllda.length) toast("Hämtade ventilation och kontakt från förra tillsynen. Kontrollera att de stämmer.");
+      }
       // sparas först när något fylls i, så ett feltryck på Ny lämnar inget efter sig
       location.hash = `b-${bes.id}-uppgifter`;
     };

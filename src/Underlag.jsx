@@ -3,15 +3,17 @@ import { supabase } from "./lib/supabaseClient";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { N2_LOGO_BASE64, N2_LOGO_ASPECT } from "./logga.js";
-import { fmtDate } from "./datum.js";
+import { fmtDateFull } from "./datum.js";
 import {
-  tidradDatum,
   sorteraTidrader,
   basisTimRader,
   basisBilRader,
   basisTotal,
 } from "./underlag.js";
 import { S } from "./utseende.js";
+
+// Med årtal, eftersom underlaget sparas och läses långt senare.
+const tidradDatum = (e) => (e.date ? fmtDateFull(e.date) : "Övrig tid");
 
 /* ------------------------------ pdf-generering (faktureringsunderlag) ------------------------------ */
 
@@ -22,6 +24,7 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const marginX = 48;
   const pageWidth = 595;
+  const pageBottom = 842 - 48;
   let y = 56;
 
   // Logga (full logga, korrekt bildförhållande) + rubrik
@@ -36,33 +39,39 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(92, 89, 78);
-  doc.text(`Skapat ${fmtDate(basis.createdAt)} av ${basis.createdBy}`, marginX + logoW + 18, y + 7);
+  doc.text(`Skapat ${fmtDateFull(basis.createdAt)} av ${basis.createdBy}`, marginX + logoW + 18, y + 7);
 
   y += 44;
   doc.setDrawColor(201, 196, 183);
   doc.line(marginX, y, pageWidth - marginX, y);
   y += 24;
 
-  const metaCol = (label, value, x) => {
+  // Långa namn och rubriker bryts på flera rader inom sin kolumn. Ger antalet rader.
+  const metaCol = (label, value, x, width) => {
     doc.setFontSize(8.5);
     doc.setTextColor(92, 89, 78);
     doc.text(label.toUpperCase(), x, y);
     doc.setFontSize(11.5);
     doc.setTextColor(28, 35, 33);
     doc.setFont("helvetica", "bold");
-    doc.text(String(value), x, y + 15);
+    const lines = doc.splitTextToSize(String(value), width);
+    doc.text(lines, x, y + 15);
     doc.setFont("helvetica", "normal");
+    return lines.length;
   };
-  metaCol("Fastighet", propertyName, marginX);
-  metaCol("Ordernummer", `#${order.orderNumber}`, marginX + 210);
-  metaCol("Ärende/order", order.title, marginX + 330);
+  const metaLines = Math.max(
+    metaCol("Fastighet", propertyName, marginX, 196),
+    metaCol("Ordernummer", `#${order.orderNumber}`, marginX + 210, 106),
+    metaCol("Ärende/order", order.title, marginX + 330, pageWidth - marginX * 2 - 330)
+  );
 
-  y += 32;
+  y += 32 + (metaLines - 1) * 11.5 * doc.getLineHeightFactor();
   if (propertyAddress) {
     doc.setFontSize(9.5);
     doc.setTextColor(92, 89, 78);
-    doc.text(propertyAddress, marginX, y);
-    y += 16;
+    const addressLines = doc.splitTextToSize(propertyAddress, pageWidth - marginX * 2);
+    doc.text(addressLines, marginX, y);
+    y += addressLines.length * 12 + 4;
   }
 
   if (order.description) {
@@ -116,7 +125,13 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
     theme: "plain",
   });
 
-  let afterTableY = doc.lastAutoTable.finalY + 24;
+  // Får det inte plats längst ner fortsätter underlaget på nästa sida.
+  const plats = (yPos, behov) => {
+    if (yPos + behov <= pageBottom) return yPos;
+    doc.addPage();
+    return 56;
+  };
+  let afterTableY = plats(doc.lastAutoTable.finalY + 24, 24);
   doc.setFontSize(13);
   doc.setFont("helvetica", "bold");
   doc.text(`Totalt exkl. moms: ${amount.toLocaleString("sv-SE")} kr`, pageWidth - marginX, afterTableY, { align: "right" });
@@ -135,6 +150,7 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   }
 
   if (basisEntries.length > 0) {
+    afterTableY = plats(afterTableY, 90);
     const medBil = basisEntries.some((e) => Number(e.bil || 0) > 0);
     doc.setFontSize(11);
     doc.setFont("helvetica", "bold");
@@ -223,7 +239,7 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
           <img src="/n2-logo-full.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.invoiceLogo} />
           <div>
             <div style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 26, fontWeight: 600 }}>Faktureringsunderlag</div>
-            <div style={S.rowSub}>Skapat {fmtDate(basis.createdAt)} av {basis.createdBy}</div>
+            <div style={S.rowSub}>Skapat {fmtDateFull(basis.createdAt)} av {basis.createdBy}</div>
           </div>
         </div>
 

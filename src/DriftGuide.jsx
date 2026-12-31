@@ -1,9 +1,9 @@
-import { fmtDate, monthLabel } from "./datum.js";
+import { fmtDate, monthLabel, monthName, shiftMonth, thisMonthISO } from "./datum.js";
 import { fmtNum } from "./hjalp.js";
 import { orgAtemp } from "./data.js";
 import { klimatForMonth } from "./energi.js";
 import { S } from "./utseende.js";
-import { DRIFT_TABS, orgReports, rapportMottagare, senastSkickad } from "./rapporter.js";
+import { DRIFT_TABS, manadAttLasaAv, orgReports, rapportMottagare, senastSkickad } from "./rapporter.js";
 
 export function MonthSelect({ reports, month, onChange }) {
   return (
@@ -20,8 +20,12 @@ export function MonthSelect({ reports, month, onChange }) {
 
 // Guiden visar arbetsgången och var just den här föreningen befinner sig i den.
 export function DriftGuide({ state, org, scopedProps, goTab }) {
-  const latest = orgReports(state, org)[0] || null;
-  const month = latest ? monthLabel(latest.month) : "";
+  // Stegen gäller månaden på tur. En äldre rapport ska inte få det att se klart ut.
+  const reports = orgReports(state, org);
+  const due = manadAttLasaAv();
+  const latest = reports.find((r) => r.month === due) || null;
+  const month = monthLabel(due);
+  const older = !latest && reports[0];
   const sent = latest ? senastSkickad(state, org, month) : null;
   const hasClimate = !!latest && !!klimatForMonth(state, org, latest.month);
   const mail = rapportMottagare(org, scopedProps);
@@ -37,18 +41,18 @@ export function DriftGuide({ state, org, scopedProps, goTab }) {
     {
       title: "Läs av ute hos föreningen",
       tab: "avlasning",
-      text: "En gång i månaden. Välj månad, skriv in ställningarna och temperaturerna och spara. Förra ställningen visas bredvid, så att du ser direkt om något blev fel. Klarmarkera när siffrorna stämmer.",
+      text: "En gång i månaden. Välj månad och skriv in ställningarna och temperaturerna. Förra ställningen visas bredvid, så att du ser direkt om något blev fel. Tryck på Spara och klarmarkera när allt är ifyllt, eller Spara utkast om du vill fortsätta senare.",
       status: !latest
-        ? [TODO, "Ingen avläsning ännu"]
+        ? [TODO, older ? `${month} är inte avläst. Senaste avläsning: ${monthLabel(older.month)}` : "Ingen avläsning ännu"]
         : latest.klar
-        ? [DONE, `${month} är klarmarkerad`]
+        ? [DONE, `${month} är klar`]
         : [TODO, `${month} är ett utkast`],
     },
     {
       title: "Gå igenom analysen",
       tab: "analys",
-      text: "Appen jämför med förra månaden och samma månad i fjol, och säger till när något sticker ut. Skriv en kommentar om vad du har kontrollerat. Under varje diagram kan du också förklara förändringen, och den texten följer med i rapporten. För rättvisa jämförelser behövs graddagar för månaden, som du fyller i under Inställningar.",
-      status: !latest ? [TODO, "Väntar på avläsning"] : hasClimate ? [DONE, `Graddagar finns för ${month}`] : [TODO, `Graddagar saknas för ${month}`],
+      text: "Appen jämför med förra månaden och samma månad i fjol, och säger till när något sticker ut. Skriv en kommentar om vad du har kontrollerat. Under varje diagram kan du också förklara förändringen, och den texten följer med i rapporten. För rättvisa jämförelser behövs graddagar för månaden. Dem hämtar du under Inställningar när månaden är slut.",
+      status: !latest ? [TODO, `Väntar på avläsningen för ${month}`] : hasClimate ? [DONE, `Graddagar finns för ${month}`] : due >= thisMonthISO() ? [TODO, `Graddagar för ${month} kan hämtas från 1 ${monthName(shiftMonth(due, 1))}`] : [TODO, `Graddagar saknas för ${month}`],
     },
     {
       title: "Granska och skicka rapporten",
@@ -58,21 +62,23 @@ export function DriftGuide({ state, org, scopedProps, goTab }) {
         ? [DONE, `${month} skickades ${fmtDate(sent.datum)}`]
         : latest
         ? [TODO, `${month} är inte skickad`]
-        : [TODO, "Ingen rapport ännu"],
+        : [TODO, `Väntar på avläsningen för ${month}`],
     },
   ];
   const next = steps.findIndex((s) => s.status[0] === TODO);
 
   const links = [
+    ["Vilken månad?", "Läs av i slutet av månaden eller de första dagarna i nästa. Avläsningen hör till månaden som tar slut, för siffrorna visar vad som har gått åt sedan förra gången. Läser du av 2 januari väljer du alltså december."],
     ["Förbrukning", "Du skriver bara mätarställningen. Förbrukningen är skillnaden mot förra månaden, så den första månaden blir en startpunkt utan förbrukning."],
     ["Ny förening", "Läs av mätarna vid övertagandet och spara det som en första driftrapport. Be leverantörerna om förbrukningen för minst ett år bakåt och fyll i den som historik under Inställningar, så fungerar jämförelsen från start."],
     ["Mätarbyte", "Ändra numret under Inställningar. Den nya mätaren börjar om, och gamla rapporter behåller sitt nummer."],
-    ["Fjärrvärme", "Mätarställningen i MWh och m³ ger Q/W, som visar hur väl värmen tas till vara. Lägre är bättre."],
-    ["Analysen", "Följer fasta regler på era egna avläsningar och hämtar inget från nätet. Den säger till när fjärrvärmen eller Q/W är mer än 10 % högre än samma månad i fjol, och när vatten eller el är mer än 20 % högre. Den jämför också med de senaste tolv månaderna, eller så många som finns, och säger till när en månad ligger minst 30 % från snittet av de tidigare och dessutom är högre eller lägre än alla dem. Avkylningen flaggas när den är minst 8 grader sämre. Orsakerna är vanliga förklaringar att kontrollera, inte ett facit."],
-    ["Graddagar", "Räknar bort vädret, så att en kall och en mild vinter går att jämföra. Serien är gemensam för alla föreningar om du inte väljer en egen."],
+    ["Fjärrvärme", "Avkylningen visar hur väl värmen tas till vara: hur många grader fjärrvärmevattnet kyls av i undercentralen innan det går tillbaka. Fler grader är bättre. I tabellerna finns också Q/W, som är samma sak räknat som kubikmeter vatten per MWh. Där är ett lägre tal bättre."],
+    ["Analysen", "Följer fasta regler på era egna avläsningar och hämtar inget från nätet. Den säger till när fjärrvärmen är mer än 10 % högre än samma månad i fjol, när avkylningen är tydligt sämre, och när vatten eller el är mer än 20 % högre. Den jämför också med de senaste tolv månaderna, eller så många som finns, och säger till när en månad ligger minst 30 % från snittet av de tidigare och dessutom är högre eller lägre än alla dem. Där räknas avkylningen som sämre när den är minst 8 grader lägre. Orsakerna är vanliga förklaringar att kontrollera, inte ett facit."],
+    ["Riktvärden", "I analysen jämförs föreningen också med andra. Värmen: cirka 132 kWh per m² bostads- och lokalyta och år, snittet för flerbostadshus med fjärrvärme i hela landet 2024 (Energimyndigheten). Hus i norr ligger ofta lite högre. Avkylningen: minst 40 °C över året, ett mål hos Luleå Energi. Vattnet: cirka 140 liter per person och dygn (Svenskt Vatten). Det är riktmärken, inte gränser."],
+    ["Graddagar", "Finns för en månad först när den är slut. Klarmarkerar du innan dess säger appen till i Analys och Rapport när de går att ta med. Graddagarna räknar bort vädret, så att en kall och en mild vinter går att jämföra. Serien är gemensam för alla föreningar om du inte väljer en egen."],
     ["Uppvärmd yta (Atemp)", `Behövs för kWh/m². ${orgAtemp(state, org) > 0 ? `Ifylld: ${fmtNum(orgAtemp(state, org), 0)} m².` : "Saknas. Fyll i den i N2-appen under Översikt, Redigera förening."}`],
-    ["Checklistan", "När du klarmarkerar månaden bockas driftrapporten av i föreningens checklista. Låser du upp eller raderar rapporten tas bocken bort igen."],
-    ["Låsta rapporter", "Vid klarmarkering låses månadens alla siffror, även jämförelsen med i fjol. Ändrar du graddagar, yta eller varmvatten senare gäller det bara månader som inte är klarmarkerade. Vill du räkna om en månad låser du upp den och klarmarkerar igen."],
+    ["Checklistan", "När du klarmarkerar månaden bockas driftrapporten av i föreningens checklista. Gör du rapporten till utkast igen eller raderar den tas bocken bort igen."],
+    ["Låsta rapporter", "Vid klarmarkering låses månadens alla siffror, även jämförelsen med i fjol. Ändrar du graddagar, yta eller varmvatten senare gäller det bara månader som inte är klarmarkerade. Vill du rätta en klarmarkerad månad trycker du på Ändra under Avläsning. När du sparar räknas den om med dagens inställningar."],
     ["Mottagare", mail ? `Rapporten skickas till ${mail}. Adressen ändrar du i N2-appen under Översikt, Redigera förening.` : "E-postadress saknas. Fyll i den i N2-appen under Översikt, Redigera förening."],
   ];
 

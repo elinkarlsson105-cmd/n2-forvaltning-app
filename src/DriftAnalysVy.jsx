@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { todayISO, fmtDate, monthLabel, shiftMonth, monthShort, monthName } from "./datum.js";
+import { todayISO, fmtDate, monthLabel, shiftMonth, thisMonthISO, monthShort, monthName } from "./datum.js";
 import { pctDiff, fmtNum, fmtPct } from "./hjalp.js";
 import {
   klimatForMonth,
@@ -16,6 +16,9 @@ import { EmptyNote } from "./gemensamt.jsx";
 import { FlerarsMatris } from "./FlerarsMatris.jsx";
 import { orgReports } from "./rapporter.js";
 import { MonthSelect } from "./DriftGuide.jsx";
+import { riktvarden } from "./riktvarden.js";
+import { Handelser } from "./Handelser.jsx";
+import { graddagarAttTaMed, medGraddagar, saknarGraddagar } from "./klarmarkera.js";
 import {
   niceStep,
   chartAxis,
@@ -28,13 +31,16 @@ import {
   monthFindings,
 } from "./analys.js";
 
-// Senaste 12 månaderna mot året innan. Peka eller tryck för att läsa av en månad.
+// Senaste 12 månaderna mot året innan. Förbrukning visas som en stapel per månad, så att
+// den inte ser ut att läggas ihop över tid. Avkylningen är ett läge och visas som linje. Peka eller tryck för att läsa av en månad.
 function CompareChart({ item }) {
-  const { points, unit } = item;
+  const { points, unit, snitt } = item;
   const [hover, setHover] = useState(null);
   const W = 420, H = 190, L = 44, R = 12, T = 22, B = 24;
   const axis = chartAxis(points);
-  const x = (i) => L + 10 + (i / (points.length - 1)) * (W - L - R - 20);
+  const bars = unit !== "°C";
+  const slot = (W - L - R) / points.length;
+  const x = (i) => L + (i + 0.5) * slot;
   const y = (v) => T + (1 - (v - axis.min) / (axis.max - axis.min)) * (H - T - B);
   const path = (key) => {
     let pen = false;
@@ -54,15 +60,21 @@ function CompareChart({ item }) {
   }
   const key = (color, text) => (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-      <span aria-hidden="true" style={{ width: 16, height: 3, borderRadius: 2, background: color }} />
+      <span aria-hidden="true" style={{ width: bars ? 10 : 16, height: bars ? 12 : 3, borderRadius: 2, background: color }} />
       {text}
     </span>
   );
   return (
     <div style={{ marginTop: 14 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", fontSize: 13, color: "#5D564B" }}>
-        {key(CHART_NOW, "Senaste 12 månaderna")}
+        {key(CHART_NOW, bars ? "Förbrukning per månad" : "Senaste 12 månaderna")}
         {hasBefore && key(CHART_BEFORE, "Året innan")}
+        {snitt != null && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span aria-hidden="true" style={{ width: 18, borderTop: "2px dashed #1C1915" }} />
+            Snitt månaderna innan: {val(snitt)}
+          </span>
+        )}
       </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -72,7 +84,7 @@ function CompareChart({ item }) {
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           const pos = ((e.clientX - box.left) / box.width) * W;
-          const n = Math.round(((pos - L - 10) / (W - L - R - 20)) * (points.length - 1));
+          const n = Math.floor((pos - L) / slot);
           setHover(Math.min(points.length - 1, Math.max(0, n)));
         }}
         onPointerLeave={() => setHover(null)}
@@ -87,12 +99,30 @@ function CompareChart({ item }) {
         {points.map((q, n) => (n % 2 === 1 ? (
           <text key={q.ym} x={x(n)} y={H - 6} textAnchor="middle" fontSize="11.5" fill="#5D564B">{monthShort(q.ym)}</text>
         ) : null))}
-        <line x1={x(i)} x2={x(i)} y1={T} y2={H - B} stroke="#C9BFA9" strokeWidth="1" />
-        <path d={path("before")} fill="none" stroke={CHART_BEFORE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        <path d={path("now")} fill="none" stroke={CHART_NOW} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-        {[["before", CHART_BEFORE], ["now", CHART_NOW]].map(([k, c]) =>
-          p[k] != null && <circle key={k} cx={x(i)} cy={y(p[k])} r="4.5" fill={c} stroke="#FFFCF6" strokeWidth="2" />
+        {bars ? (
+          <>
+            <rect x={x(i) - slot / 2} y={T} width={slot} height={H - B - T} fill="#F1E9D8" />
+            {axis.ticks.map((v) => <line key={v} x1={x(i) - slot / 2} x2={x(i) + slot / 2} y1={y(v)} y2={y(v)} stroke={v === 0 ? "#B9AD96" : "#E8DFCD"} strokeWidth="1" />)}
+            {points.map((q, n) => {
+              const w = hasBefore ? 11 : 17;
+              return [["before", CHART_BEFORE, x(n) - w - 1], ["now", CHART_NOW, hasBefore ? x(n) + 1 : x(n) - w / 2]].map(([k, c, left]) =>
+                q[k] != null && (
+                  <rect key={q.ym + k} x={left} y={Math.min(y(q[k]), y(0))} width={w} height={Math.max(Math.abs(y(q[k]) - y(0)), 1)} rx="1.5" fill={c} />
+                )
+              );
+            })}
+          </>
+        ) : (
+          <>
+            <line x1={x(i)} x2={x(i)} y1={T} y2={H - B} stroke="#C9BFA9" strokeWidth="1" />
+            <path d={path("before")} fill="none" stroke={CHART_BEFORE} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            <path d={path("now")} fill="none" stroke={CHART_NOW} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+            {[["before", CHART_BEFORE], ["now", CHART_NOW]].map(([k, c]) =>
+              p[k] != null && <circle key={k} cx={x(i)} cy={y(p[k])} r="4.5" fill={c} stroke="#FFFCF6" strokeWidth="2" />
+            )}
+          </>
         )}
+        {snitt != null && <line x1={L} x2={W - R} y1={y(snitt)} y2={y(snitt)} stroke="#1C1915" strokeWidth="1.5" strokeDasharray="5 4" />}
       </svg>
       <div style={{ fontSize: 14, minHeight: 21 }}>
         <strong style={{ fontWeight: 600 }}>{monthLabel(p.ym)}:</strong> {val(p.now)}
@@ -137,7 +167,7 @@ function KommentarFalt({ label, placeholder, saved, draft, onDraft, onSave, comp
   );
 }
 
-function SvarKort({ item, comment }) {
+function SvarKort({ item, rikt, comment }) {
   return (
     <section style={{ ...S.panel, marginBottom: 0, ...(item.flag ? { borderColor: "#A62F1E", boxShadow: "inset 0 2px 0 #A62F1E" } : {}) }}>
       <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "#5D564B" }}>{item.title}</h3>
@@ -152,24 +182,52 @@ function SvarKort({ item, comment }) {
           <div style={{ marginTop: 2 }}>{item.expected}</div>
         </div>
       )}
+      {rikt && (
+        <div style={{ fontSize: 14, borderLeft: "3px solid #C9A046", padding: "2px 0 2px 12px", marginTop: 12 }}>
+          <strong style={{ fontWeight: 600 }}>{rikt.rubrik}</strong>
+          <div style={{ color: "#5D564B" }}>{rikt.text}</div>
+        </div>
+      )}
       <CompareChart item={item} />
       <KommentarFalt compact label="Kommentar" placeholder="Vad beror förändringen på? Följer med i rapporten." saved={item.kommentar} {...comment} />
     </section>
   );
 }
 
-export function LockNote({ report }) {
+export function LockNote({ report, state, setState, org, actor, notify }) {
   if (!report.klar) return null;
+  const month = monthLabel(report.month);
+  const finns = graddagarAttTaMed(state, org, report);
   return (
-    <p style={{ margin: "0 0 14px", fontSize: 14, color: "#5D564B" }}>
-      🔒 Siffrorna för {monthLabel(report.month)} är låsta. Ändrade inställningar påverkar dem inte.
-    </p>
+    <div style={{ margin: "0 0 14px", fontSize: 14, color: "#5D564B" }}>
+      🔒 Siffrorna för {month} är låsta. Ändrade inställningar påverkar dem inte.
+      {saknarGraddagar(report) && !finns &&
+        (report.month >= thisMonthISO()
+          ? " Graddagarna finns först när månaden är slut."
+          : " Graddagar saknas. Hämta dem under Inställningar, så kan du ta med dem här.")}
+      {finns && (
+        <div style={{ ...S.formSubBox, marginTop: 10, alignItems: "flex-start" }}>
+          <div>Graddagarna för {month} finns nu, men kom efter klarmarkeringen. Tar du med dem räknas månaden om med dagens inställningar.</div>
+          <button
+            type="button"
+            style={S.secondaryBtnSmall}
+            className="fk-btn"
+            onClick={() => {
+              setState(medGraddagar(state, report, actor));
+              notify(`Graddagarna är med för ${month}`);
+            }}
+          >
+            Ta med graddagarna
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
 /* Fjärrvärmen som staplar med temperaturen som linje ovanpå, så att sambandet syns.
    MWh läses till vänster och °C till höger. Båda skalorna delar rutnät. */
-function VaderGraf({ state, allReports, org, report }) {
+function VaderGraf({ state, allReports, org, report, children }) {
   const [hover, setHover] = useState(null);
   const byMonth = new Map(allReports.filter((r) => r.orgId === org.id).map((r) => [r.month, r]));
   const points = Array.from({ length: 12 }, (_, i) => shiftMonth(report.month, i - 11)).map((ym) => {
@@ -213,6 +271,7 @@ function VaderGraf({ state, allReports, org, report }) {
     pen = true;
     return cmd;
   }).join("");
+  const events = (ym) => (org.handelser || []).filter((h) => h.datum.slice(0, 7) === ym);
   const n = hover ?? points.length - 1;
   const p = points[n];
   const num = (v) => fmtNum(v, Math.abs(v) < 100 ? 1 : 0);
@@ -235,6 +294,7 @@ function VaderGraf({ state, allReports, org, report }) {
           {!judged.length && <div>Bedömningen kommer när det finns fjärrvärme och graddagar för samma månad i fjol.</div>}
           {noTemp.length > 0 && <div>Temperatur saknas för {noTemp.length > 3 ? `${noTemp.length} månader` : months(noTemp)}. Hämta graddagarna under Inställningar.</div>}
         </div>
+        {children}
       </div>
       <div style={{ flex: "2 1 300px", maxWidth: 640, minWidth: 0 }}>
         {both < 2 ? (
@@ -270,6 +330,12 @@ function VaderGraf({ state, allReports, org, report }) {
                   <text x={x(i)} y={H - 6} textAnchor="middle" fontSize="11.5" fill="#5D564B">{monthShort(q.ym)}</text>
                 </g>
               ))}
+              {points.map((q, i) => events(q.ym).length > 0 && (
+                <g key={q.ym}>
+                  <line x1={x(i)} x2={x(i)} y1={T - 4} y2={H - B} stroke="#1C1915" strokeWidth="1" strokeDasharray="2 3" />
+                  <path d={`M${x(i)} ${T - 14}l5 5l-5 5l-5 -5z`} fill="#1C1915" />
+                </g>
+              ))}
               <path d={line} fill="none" stroke="#FFFCF6" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" />
               <path d={line} fill="none" stroke={CHART_TEMP} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
               {points.map((q, i) => q.temp != null && (
@@ -280,11 +346,13 @@ function VaderGraf({ state, allReports, org, report }) {
               {legend({ width: 16, height: 3, borderRadius: 2, background: CHART_TEMP }, "Temperatur, °C (höger)")}
               {legend({ width: 10, height: 12, borderRadius: 2, background: CHART_BAR }, "Fjärrvärme, MWh (vänster)")}
               {judged.length > 0 && legend({ width: 18, height: 3, background: "#1C1915" }, "Väntat utifrån vädret")}
+              {points.some((q) => events(q.ym).length > 0) && legend({ width: 8, height: 8, margin: "0 3px", background: "#1C1915", transform: "rotate(45deg)" }, "Händelse")}
             </div>
             <div style={{ fontSize: 14, minHeight: 42 }}>
               <strong style={{ fontWeight: 600 }}>{monthLabel(p.ym)}:</strong>{" "}
               {p.temp == null ? "temperatur saknas" : fmtTemp(p.temp)}, {p.mwh == null ? "fjärrvärme saknas" : `${num(p.mwh)} MWh`}
               {p.want != null && ` (väntat ${num(p.want)} MWh)`}
+              {events(p.ym).map((h) => <div key={h.id}>◆ {h.text}</div>)}
             </div>
           </>
         )}
@@ -338,6 +406,8 @@ export function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
       },
     };
   };
+  const handelser = <Handelser state={state} setState={setState} allReports={allReports} org={org} actor={actor} notify={notify} />;
+  const rikt = riktvarden(state, allReports, org, report);
   const val = (v, m) => (v == null ? "—" : `${fmtNum(v)} ${m.unit}`);
   const th = { padding: "8px 12px 8px 0", textAlign: "right", fontWeight: 600, color: "#5D564B", whiteSpace: "nowrap" };
   const td = { padding: "10px 12px 10px 0", textAlign: "right", whiteSpace: "nowrap" };
@@ -345,7 +415,7 @@ export function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
   return (
     <div>
       {head}
-      <LockNote report={report} />
+      <LockNote report={report} state={state} setState={setState} org={org} actor={actor} notify={notify} />
       <div style={{ ...S.panel, ...(found.warnings.length ? { borderColor: "#A62F1E", boxShadow: "inset 0 2px 0 #A62F1E" } : {}) }}>
         <div style={{ ...S.cardHeading, marginBottom: 8 }}>
           {found.warnings.length ? "Att kontrollera" : rows.some((m) => m.diff != null) || found.monthsCompared ? "Inget sticker ut" : "Inget att jämföra med ännu"}
@@ -371,8 +441,12 @@ export function DriftAnalysVy({ state, setState, org, actor, notify, goTab }) {
         />
       </div>
 
-      {k && <VaderGraf key={report.id} state={state} allReports={allReports} org={org} report={report} />}
-      {svar.length > 0 && <div style={S.svarGrid}>{svar.map((item) => <SvarKort key={item.id} item={item} comment={commentProps(item.id)} />)}</div>}
+      {k ? (
+        <VaderGraf key={report.id} state={state} allReports={allReports} org={org} report={report}>{handelser}</VaderGraf>
+      ) : (
+        <div style={{ ...S.panel, paddingTop: 4 }}>{handelser}</div>
+      )}
+      {svar.length > 0 && <div style={S.svarGrid}>{svar.map((item) => <SvarKort key={item.id} item={item} rikt={rikt[item.id]} comment={commentProps(item.id)} />)}</div>}
 
       <details style={{ marginBottom: 14 }}>
         <summary style={{ ...S.cardHeading, cursor: "pointer", padding: "10px 0" }}>Alla siffror</summary>

@@ -21,15 +21,17 @@ import {
   standardTemplates,
   standardChecklistsFor,
   gjordaAr,
+  senastDag,
   senastStatus,
   dagarText,
   narText,
 } from "./checklistor.js";
 import { S } from "./utseende.js";
 import { EmptyNote, PropertyPicker, useForening } from "./gemensamt.jsx";
+import { KollaUpp, KommandeKontroller } from "./KontrollFalt.jsx";
 import { NarValj, narFalt, narOk, StartDatumRad } from "./StartDatum.jsx";
 
-export function Checklistor({ state, setState, scopedProps, actor, notify, oppnaId, onOppnad }) {
+export function Checklistor({ state, setState, scopedProps, actor, notify, onEditOrg, oppnaId, onOppnad }) {
   const [showForm, setShowForm] = useState(false);
   // Rulla fram till checklistan som valdes i översikten.
   useEffect(() => {
@@ -51,6 +53,33 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
   const utanStart = state.organizations.filter(
     (o) => !o.startDatum && templates.some((t) => state.properties.find((p) => p.id === t.propertyId)?.orgId === o.id)
   );
+
+  // Status för en dagsberoende checklista: när gjordes den senast, när är den
+  // dags igen och hur många dagar är kvar. Röd markering när mindre än en månad
+  // (30 dagar) är kvar, eller när den är försenad.
+  const dagStatus = (tmpl) => {
+    const intervalDays = Number(tmpl.dagintervall) || 365;
+    const last = state.checklistRuns
+      .filter((r) => r.templateId === tmpl.id && r.done)
+      .sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
+    const nextDue = last ? addDays(last.date, intervalDays) : null;
+    const daysLeft = nextDue ? daysBetween(todayISO(), nextDue) : null;
+    const overdue = nextDue ? nextDue < todayISO() : false;
+    const soon = !overdue && daysLeft !== null && daysLeft <= 30;
+    return { intervalDays, last, nextDue, daysLeft, overdue, soon };
+  };
+
+  const orgs = state.organizations.filter((o) => scopedProps.some((p) => p.orgId === o.id));
+  // Listor som har en nästa gång, till rutan Kommande kontroller.
+  const kommande = templates.flatMap((t) => {
+    if (t.dagsberoende) {
+      const { nextDue } = dagStatus(t);
+      return nextDue ? [{ tmpl: t, dag: nextDue, vart: null }] : [];
+    }
+    if (!t.senastManad) return [];
+    const st = senastStatus(state, t);
+    return [{ tmpl: t, dag: st.nastaDag || senastDag(st.nasta, t.senastManad), vart: t.senastVartAr || 1 }];
+  });
 
   // Vilken periodruta som är öppen just nu: { templateId, period }.
   const [active, setActive] = useState(null);
@@ -187,21 +216,6 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
     state.checklistRuns
       .filter((r) => r.templateId === templateId && r.done)
       .sort((a, b) => ((a.period || periodKey(a.date, interval)) < (b.period || periodKey(b.date, interval)) ? 1 : -1))[0] || null;
-
-  // Status för en dagsberoende checklista: när gjordes den senast, när är den
-  // dags igen och hur många dagar är kvar. Röd markering när mindre än en månad
-  // (30 dagar) är kvar, eller när den är försenad.
-  const dagStatus = (tmpl) => {
-    const intervalDays = Number(tmpl.dagintervall) || 365;
-    const last = state.checklistRuns
-      .filter((r) => r.templateId === tmpl.id && r.done)
-      .sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
-    const nextDue = last ? addDays(last.date, intervalDays) : null;
-    const daysLeft = nextDue ? daysBetween(todayISO(), nextDue) : null;
-    const overdue = nextDue ? nextDue < todayISO() : false;
-    const soon = !overdue && daysLeft !== null && daysLeft <= 30;
-    return { intervalDays, last, nextDue, daysLeft, overdue, soon };
-  };
 
   // Öppna en period för avprickning. Skapar en körning om det inte redan finns en.
   const openPeriod = (template, period) => {
@@ -361,6 +375,9 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
         />
       ))}
 
+      <KollaUpp orgs={orgs} onOpen={onEditOrg} />
+      <KommandeKontroller poster={kommande} namnFor={showPropertyTag ? propName : null} oppen={!showPropertyTag} />
+
       {templates.length === 0 ? (
         <EmptyNote text="Inga checklistor ännu. Skapa en mall, t.ex. en veckovis kontroll." />
       ) : (
@@ -368,12 +385,14 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
           {templates.map((tmpl) => {
             const interval = tmpl.interval || "vecka";
             const dep = !!tmpl.dagsberoende;
+            // Dagen då kontrollen gjordes anges för listor där nästa gång räknas från den.
+            const medDag = dep || !!tmpl.kravId;
             const dstat = dep ? dagStatus(tmpl) : null;
             // Rutnätsindelning: för dagsberoende checklistor bestäms den av
             // dagintervallet (år/kvartal/månad/vecka), annars av valt intervall.
             const gi = dep ? gridIntervalFor(dstat.intervalDays) : interval;
             const start = raknasFran(state, tmpl.propertyId);
-            const notStarted = start > todayISO();
+            const notStarted = !tmpl.kravId && start > todayISO();
             // Perioder före startdatum visas bara om de redan har prickats av.
             const sstat = tmpl.senastManad ? senastStatus(state, tmpl) : null;
             // Listor med nedräkning eller sista månad visar en statusrad i stället för "Dags nu".
@@ -423,11 +442,11 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                       {tmpl.items.length} {tmpl.items.length === 1 ? "punkt" : "punkter"} · {narText(tmpl)}
                     </div>
                   </div>
-                  <button
+                  {!tmpl.kravId && <button
                     style={S.miniDelete}
                     onClick={() => setConfirmRemoveId(confirmRemoveId === tmpl.id ? null : tmpl.id)}
                     aria-label="Ta bort eller inaktivera checklista"
-                  >×</button>
+                  >×</button>}
                 </div>
 
                 {/* Säkert flöde för att ta bort / inaktivera. En checklista med
@@ -642,7 +661,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                   <div style={S.runBox}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
                       <span style={{ ...S.rowSub, fontWeight: 600, margin: 0 }}>
-                        {dep
+                        {medDag
                           ? `Kontroll ${periodLabel(activeRun.period || active.period, gi)}${activeRun.done ? ` · ${fmtDateFull(activeRun.date)}` : ""}`
                           : periodLabel(activeRun.period || active.period, interval)}
                         {activeRun.done ? " · bekräftad" : ""}
@@ -687,7 +706,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                         </label>
                       );
                     })}
-                    {dep && !activeRun.done && (() => {
+                    {medDag && !activeRun.done && (() => {
                       const dag = dagFor(activeRun, gi);
                       const fel = dagFel(activeRun, gi, dag);
                       const hamnar = !fel && periodKey(dag, gi) !== (activeRun.period || active.period);
@@ -703,7 +722,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                             onChange={(e) => setGjordDag({ id: activeRun.id, dag: e.target.value })}
                           />
                           <span style={{ ...S.hint, ...(fel ? { color: "#7D2417" } : {}) }}>
-                            {fel || `${hamnar ? `Sparas på ${periodLabel(periodKey(dag, gi), gi)}. ` : ""}Nästa gång räknas från den här dagen.`}
+                            {fel || `${hamnar ? `Sparas på ${periodLabel(periodKey(dag, gi), gi)}. ` : ""}${tmpl.kravId === "hiss" ? "" : "Nästa gång räknas från den här dagen."}`}
                           </span>
                         </label>
                       );
@@ -717,7 +736,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                           tomBekraftelse === activeRun.id && activeRun.checkedItemIds.length === 0 ? (
                             <>
                               <span style={{ ...S.rowSub, alignSelf: "center", color: "#7D2417" }}>Inget är avbockat. Bekräfta ändå?</span>
-                              <button style={S.primaryBtnSmall} className="fk-btn" disabled={dep && !!dagFel(activeRun, gi, dagFor(activeRun, gi))} onClick={() => { setTomBekraftelse(null); confirmRun(activeRun, gi, dep ? dagFor(activeRun, gi) : null); }}>
+                              <button style={S.primaryBtnSmall} className="fk-btn" disabled={medDag && !!dagFel(activeRun, gi, dagFor(activeRun, gi))} onClick={() => { setTomBekraftelse(null); confirmRun(activeRun, gi, medDag ? dagFor(activeRun, gi) : null); }}>
                                 Ja, bekräfta
                               </button>
                               <button style={S.secondaryBtnSmall} className="fk-btn" onClick={() => setTomBekraftelse(null)}>
@@ -726,16 +745,16 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                             </>
                           ) : (
                             <button
-                              style={{ ...S.primaryBtnSmall, ...(dep && dagFel(activeRun, gi, dagFor(activeRun, gi)) ? { opacity: 0.5 } : {}) }}
+                              style={{ ...S.primaryBtnSmall, ...(medDag && dagFel(activeRun, gi, dagFor(activeRun, gi)) ? { opacity: 0.5 } : {}) }}
                               className="fk-btn"
-                              disabled={dep && !!dagFel(activeRun, gi, dagFor(activeRun, gi))}
+                              disabled={medDag && !!dagFel(activeRun, gi, dagFor(activeRun, gi))}
                               onClick={() =>
                                 tmpl.items.length > 0 && activeRun.checkedItemIds.length === 0
                                   ? setTomBekraftelse(activeRun.id)
-                                  : confirmRun(activeRun, gi, dep ? dagFor(activeRun, gi) : null)
+                                  : confirmRun(activeRun, gi, medDag ? dagFor(activeRun, gi) : null)
                               }
                             >
-                              {dep ? "Bekräfta kontroll" : "Bekräfta perioden"}
+                              {medDag ? "Bekräfta kontroll" : "Bekräfta perioden"}
                             </button>
                           )
                         ) : reopenTarget !== activeRun.id ? (
@@ -824,7 +843,12 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                       + Lägg till kommentar
                     </button>
                   )}
-                  {kanAndraNar && narEdit?.id !== tmpl.id && (
+                  {tmpl.kravId && (
+                    <button style={{ ...S.linkBtn, color: "#86641F" }} className="fk-btn" onClick={() => onEditOrg(state.properties.find((p) => p.id === tmpl.propertyId)?.orgId)}>
+                      Ändra på föreningskortet
+                    </button>
+                  )}
+                  {!tmpl.kravId && kanAndraNar && narEdit?.id !== tmpl.id && (
                     <button
                       style={{ ...S.linkBtn, color: "#86641F" }}
                       className="fk-btn"
@@ -846,7 +870,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                     </button>
                   )}
                   {/* Bara för listor som inte redan är standard. */}
-                  {!standards.some((t) => sameTitle(t, tmpl)) && (
+                  {!tmpl.kravId && !standards.some((t) => sameTitle(t, tmpl)) && (
                     <label style={{ ...S.checkRow, minHeight: 36, color: "#5D564B" }}>
                       <input type="checkbox" checked={false} onChange={() => setStandard(tmpl, true)} style={S.checkbox} />
                       Lägg in i nya föreningar
@@ -902,13 +926,13 @@ export function Checklistor({ state, setState, scopedProps, actor, notify, oppna
                           {confirmedCount > 0 ? ` · ${confirmedCount} bekräftade perioder sparade` : ""}
                         </div>
                       </div>
-                      <button
+                      {!tmpl.kravId && <button
                         style={S.secondaryBtnSmall}
                         className="fk-btn"
                         onClick={() => reactivateTemplate(tmpl.id)}
                       >
                         Återaktivera
-                      </button>
+                      </button>}
                     </div>
                     {tmpl.comment && (
                       <div style={{ ...S.rowSub, marginTop: 8 }}>💬 {tmpl.comment}</div>

@@ -1,6 +1,6 @@
 import { shiftMonth, monthName } from "./datum.js";
 import { round1, pctDiff, fmtNum } from "./hjalp.js";
-import { metersTotalConsumption } from "./matare.js";
+import { metersTotalConsumption, luckText } from "./matare.js";
 import {
   reportPrevYear,
   dhKpis,
@@ -58,13 +58,14 @@ export function mediaRows(state, allReports, org, report) {
 // flaggas inte. Resultatet låses med rapporten.
 const MANADSGRANS = { procent: 30, grader: 8, minst: 3 };
 
+const heating = (ym) => { const m = Number(ym.slice(5)); return m <= 4 || m >= 10; };
+
 export function rullande(state, allReports, org, report) {
   if (report.last?.rullande) return report.last.rullande;
   const byMonth = new Map(allReports.filter((r) => r.orgId === org.id).map((r) => [r.month, r]));
   const back = (n) => byMonth.get(shiftMonth(report.month, -n)) || null;
   const kpis = (r) => (r ? dhKpis(state, allReports, org, r) : null);
   const rows = Object.fromEntries(mediaRows(state, allReports, org, report).map((m) => [m.id, m]));
-  const heating = (ym) => { const m = Number(ym.slice(5)); return m <= 4 || m >= 10; };
   const total = (kind) => (r) => (r ? metersTotalConsumption(allReports, r, kind) : null);
   const perGraddag = (r) => {
     const k = kpis(r);
@@ -131,7 +132,7 @@ export function rullande(state, allReports, org, report) {
   };
   return Object.fromEntries(Object.keys(out).map((id) => {
     const j = out[id];
-    return [id, { compared: !!j, flag: !!j?.flag, pct: j ? j.pct : null, warning: j?.flag ? texts[id](j) : "", trend: lines[id] }];
+    return [id, { compared: !!j, flag: !!j?.flag, pct: j ? j.pct : null, snitt: j ? j.snitt : null, warning: j?.flag ? texts[id](j) : "", trend: lines[id] }];
   }));
 }
 
@@ -150,6 +151,13 @@ export function driftSvar(state, allReports, org, report) {
   const series = (get) =>
     months.map((ym) => ({ ym, now: get(byMonth.get(ym)), before: get(byMonth.get(shiftMonth(ym, -12))) }));
   const rows = Object.fromEntries(mediaRows(state, allReports, org, report).map((m) => [m.id, m]));
+  // För rapporter som låstes innan snittet sparades med. Samma snitt som i texten: de tolv månaderna innan, eller så många som finns (minst tre).
+  const snittAv = (points, include = () => true) => {
+    const prior = [...points.slice(0, -1).map((p) => [p.ym, p.now]), [shiftMonth(report.month, -12), points.at(-1).before]]
+      .filter(([ym, v]) => v != null && v >= 0 && include(ym))
+      .map(([, v]) => v);
+    return prior.length < MANADSGRANS.minst ? null : prior.reduce((a, v) => a + v, 0) / prior.length;
+  };
   const num = (v) => fmtNum(v, Math.abs(v) < 100 ? 1 : 0);
   const roll = rullande(state, allReports, org, report);
 
@@ -197,9 +205,10 @@ export function driftSvar(state, allReports, org, report) {
       : dCool === 0
       ? "Lika bra som i fjol"
       : `${Math.abs(dCool)} ${Math.abs(dCool) === 1 ? "grad" : "grader"} ${dCool > 0 ? "bättre" : "sämre"} än i fjol`,
-    detail: `Vattnet kyldes av ${fmtNum(cool(now), 0)} °C i undercentralen${dCool == null ? "" : `, mot ${fmtNum(cool(year), 0)} °C i fjol`}. Fler grader är bättre.`,
+    detail: `Vattnet kyldes av ${fmtNum(cool(now), 0)} °C i undercentralen innan det gick tillbaka${dCool == null ? "" : `, mot ${fmtNum(cool(year), 0)} °C i fjol`}. Fler grader är bättre, för då har mer av värmen använts.`,
     points: series((r) => cool(heat(r))),
   };
+  if (cooling) cooling.snitt = roll.cooling.snitt !== undefined ? roll.cooling.snitt : snittAv(cooling.points, (ym) => heating(ym) === heating(report.month));
 
   const expected = () => {
     const mwh = vantadVarme(year, now?.klimat, report.month);
@@ -231,7 +240,12 @@ export function driftSvar(state, allReports, org, report) {
     cooling,
     usage("water", "Hur mycket vatten går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "waterMeters") : null)),
     usage("el", "Hur mycket el går det åt?", (r) => (r ? metersTotalConsumption(allReports, r, "elMeters") : null)),
-  ].filter(Boolean).map((item) => ({ ...item, kommentar: report.kommentarer?.[item.id] || null }));
+  ].filter(Boolean).map((item) => ({
+    ...item,
+    // Fjärrvärmen följer årstiden, så ett snitt över året säger inget om en enskild månad.
+    ...(item.id === "water" || item.id === "el" ? { snitt: roll[item.id].snitt !== undefined ? roll[item.id].snitt : snittAv(item.points) } : {}),
+    kommentar: report.kommentarer?.[item.id] || null,
+  }));
 }
 
 // Det som bör kontrolleras för en månad. Fjärrvärmen har egna regler i dhDeviations;
@@ -247,5 +261,5 @@ export function monthFindings(state, allReports, org, report) {
   });
   const roll = Object.values(rullande(state, allReports, org, report));
   warnings.push(...roll.map((m) => m.warning).filter(Boolean));
-  return { warnings, monthsCompared: roll.some((m) => m.compared), infos: heat.infos, causes: dhCauseAnalysis(state, upTo, org, report), kommentar: report.analysKommentar || null };
+  return { warnings, monthsCompared: roll.some((m) => m.compared), infos: [luckText(allReports, report), ...heat.infos].filter(Boolean), causes: dhCauseAnalysis(state, upTo, org, report), kommentar: report.analysKommentar || null };
 }

@@ -9,6 +9,7 @@ import {
 } from "./datum.js";
 import { uid } from "./hjalp.js";
 import { startDatumFor } from "./data.js";
+import { kravStatus } from "./kontroller.js";
 
 /* ------------------------------ checklistor ------------------------------ */
 
@@ -119,7 +120,7 @@ export const standardTemplates = (state) =>
 // Checklistor markerade som standard kopieras till varje ny förening. Kommentaren
 // följer inte med, eftersom den gäller föreningen där listan skrevs.
 export function standardChecklistsFor(state, propertyId) {
-  return standardTemplates(state).map(({ standard, ...t }) => ({
+  return standardTemplates(state).map(({ standard, kravId, ...t }) => ({
     ...t,
     id: uid(),
     propertyId,
@@ -135,7 +136,7 @@ export function standardChecklistsFor(state, propertyId) {
 //   senastVartAr   år mellan gångerna, t.ex. 6 för OVK (saknas = varje år)
 //   senastFran     året för nästa gång när tiden valdes, så att ändringen gäller framåt
 //   senastGjordDa  det senaste bekräftade året när tiden valdes
-const senastDag = (ar, manad) => {
+export const senastDag = (ar, manad) => {
   const sista = new Date(ar, manad, 0).getDate();
   return `${ar}-${String(manad).padStart(2, "0")}-${sista}`;
 };
@@ -156,6 +157,8 @@ const kommandeAr = (manad, fran = todayISO()) => {
 };
 
 export function senastStatus(state, tmpl) {
+  const kontroll = tmpl.kravId && kravStatus(state, tmpl);
+  if (kontroll) return kontroll;
   const gjorda = gjordaAr(state, tmpl.id);
   const start = startDatumFor(state, tmpl.propertyId);
   const ar = Number(todayISO().slice(0, 4));
@@ -183,6 +186,7 @@ export const dagarText = (n) => (n === 1 ? "1 dag" : `${n} dagar`);
 
 // Hur ofta en checklista ska göras, i ord.
 export const narText = (t) => {
+  if (t.kravId) return VART_AR[t.senastVartAr || 1];
   if (t.senastManad) return `${VART_AR[t.senastVartAr || 1]}, senast i ${MANADSNAMN[t.senastManad - 1]}`;
   if (!t.dagsberoende) return INTERVAL_NAMES[t.interval || "vecka"] || "Varje vecka";
   const d = Number(t.dagintervall) || 365;

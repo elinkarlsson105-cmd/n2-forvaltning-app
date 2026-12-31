@@ -3,6 +3,7 @@ import { supabase } from "./lib/supabaseClient";
 import { uid } from "./hjalp.js";
 import { useAppState } from "./sparning.js";
 import { standardChecklistsFor } from "./checklistor.js";
+import { kontrollSvar, synkaKontroller } from "./kontroller.js";
 import { createBillingActions } from "./underlag.js";
 import { FONT_IMPORT, GLOBAL_CSS, S } from "./utseende.js";
 import { Modal } from "./gemensamt.jsx";
@@ -212,7 +213,7 @@ function AuthenticatedApp({ session }) {
 
   const saveOrganizationForm = (payload) => {
     if (orgModal && orgModal !== "add" && orgModal !== "list") {
-      setState({
+      setState(synkaKontroller({
         ...state,
         organizations: organizations.map((o) =>
           o.id === orgModal.editId ? { ...o, ...payload } : o
@@ -225,7 +226,7 @@ function AuthenticatedApp({ session }) {
             ? { ...p, name: payload.name, address: payload.address || p.address }
             : p
         ),
-      });
+      }, orgModal.editId));
       notify("Förening uppdaterad");
     } else {
       // Föreningen får direkt en fastighet med samma namn och adress. De flesta
@@ -246,12 +247,12 @@ function AuthenticatedApp({ session }) {
         biytor: 0,
         atempMode: "manual",
       };
-      setState({
+      setState(synkaKontroller({
         ...state,
         organizations: [...organizations, newOrg],
         properties: [...state.properties, forstaFastighet],
         checklistTemplates: [...state.checklistTemplates, ...standardChecklistsFor(state, forstaFastighet.id)],
-      });
+      }, newOrg.id));
       setPropertyId(`org:${newOrg.id}`);
       notify("Förening tillagd");
     }
@@ -378,7 +379,7 @@ function AuthenticatedApp({ session }) {
                   fastighet automatiskt — har föreningen flera hus lägger du till dem efteråt
                   under Fastigheter.
                 </div>
-                <OrganizationForm onSubmit={saveOrganizationForm} onCancel={null} />
+                <OrganizationForm kontrollSvar={kontrollSvar(state, null)} onSubmit={saveOrganizationForm} onCancel={null} />
               </div>
             </main>
           ) : (
@@ -465,6 +466,7 @@ function AuthenticatedApp({ session }) {
                       scopedProps={scopedProps}
                       actor={actorName}
                       notify={notify}
+                      onEditOrg={(id) => setOrgModal({ editId: id })}
                     />
                   </div>
                 )}
@@ -555,6 +557,7 @@ function AuthenticatedApp({ session }) {
               </div>
               <OrganizationForm
                 initial={orgModal === "add" ? null : organizations.find((o) => o.id === orgModal.editId)}
+                kontrollSvar={kontrollSvar(state, orgModal === "add" ? null : organizations.find((o) => o.id === orgModal.editId))}
                 onSubmit={saveOrganizationForm}
                 onCancel={() => setOrgModal(null)}
               />

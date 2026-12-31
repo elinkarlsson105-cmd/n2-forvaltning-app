@@ -27,12 +27,13 @@ export function FlerarsMatris({ state, allReports, org }) {
   // Årssummor: omräknad energi summeras; Q/W för året = totalt flöde /
   // total FAKTISK energi (fysiskt mått); kWh/m² på omräknad energi.
   const totals = years.map((yy) => {
-    let korr = 0, fakt = 0, m3 = 0, kwhm2 = 0, any = false, starred = false;
+    let korr = 0, faktMedFlode = 0, m3 = 0, kwhm2 = 0, any = false, starred = false;
     for (let mi = 0; mi < 12; mi++) {
       const k = get(yy, mi);
       if (!k) continue;
       any = true;
-      fakt += k.mwh || 0;
+      // Q/W räknas bara på månader där både energi och flöde finns.
+      if (k.m3 != null) faktMedFlode += k.mwh || 0;
       kwhm2 += k.kwhm2Korr ?? k.kwhm2 ?? 0;
       m3 += k.m3 || 0;
       if (k.korr != null) korr += k.korr;
@@ -46,7 +47,7 @@ export function FlerarsMatris({ state, allReports, org }) {
       starred,
       korr,
       m3,
-      qw: fakt > 0 && m3 > 0 ? m3 / fakt : null,
+      qw: faktMedFlode > 0 && m3 > 0 ? m3 / faktMedFlode : null,
       kwhm2: kwhm2 > 0 ? kwhm2 : null,
     };
   });

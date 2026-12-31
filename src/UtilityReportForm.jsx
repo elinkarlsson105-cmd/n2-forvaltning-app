@@ -1,13 +1,17 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { monthLabel, thisMonthISO } from "./datum.js";
+import { monthLabel, shiftMonth, thisMonthISO, todayISO } from "./datum.js";
+import { manadAttLasaAv } from "./rapporter.js";
 import { uid } from "./hjalp.js";
-import { previousMeter, differentNr } from "./matare.js";
+import { forraMatare, differentNr } from "./matare.js";
 import { S } from "./utseende.js";
 import { FormSection, FormSubBox } from "./gemensamt.jsx";
 
-function MeterName({ meter }) {
-  const title = meter.namn || `Mätare ${meter.nr}`;
-  const sub = [meter.namn && meter.nr && `Nr ${meter.nr}`, meter.plats].filter(Boolean).join(" · ");
+// Texten som ligger färdig i fältet för påfyllt, så att bara antalet liter behöver skrivas.
+const PAFYLLT = "L i expansionskärl under månaden";
+
+function MeterName({ meter, fallback }) {
+  const title = meter.namn || (meter.nr ? `Mätare ${meter.nr}` : fallback);
+  const sub = [meter.nr ? meter.namn && `Nr ${meter.nr}` : "Mätarnummer saknas", meter.plats].filter(Boolean).join(" · ");
   return (
     <div style={{ alignSelf: "center" }}>
       <div style={S.rowTitle}>{title}</div>
@@ -28,7 +32,7 @@ function PreviousReading({ value, previous, unit, newMeter }) {
   );
 }
 
-export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel }) {
+export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel, goTab }) {
   // Vid NY rapport förifylls ingen månad — man väljer aktivt vilken månad
   // som ska rapporteras. Vid redigering visas förstås rapportens månad.
   const [month, setMonth] = useState(initial?.month || "");
@@ -42,8 +46,16 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
     .filter((r) => r.orgId === org?.id)
     .map((r) => r.month)
     .sort();
-  const candidate = reported.length ? nextMonthOf(reported[reported.length - 1]) : thisMonthISO();
+  // Dagen då mätarna lästes av. Dagens datum gäller tills man skriver ett annat, utom
+  // när man lägger in en äldre månad i efterhand. Då lämnas fältet tomt.
+  const [avlastVal, setAvlast] = useState(initial ? initial.avlast || "" : null);
+  const efterhand = /^\d{4}-\d{2}$/.test(month) && month < shiftMonth(thisMonthISO(), -1);
+  const avlast = avlastVal ?? (efterhand ? "" : todayISO());
+  const due = manadAttLasaAv(avlast || todayISO());
+  const candidate = reported.length && reported.includes(due) ? nextMonthOf(reported[reported.length - 1]) : due;
   const suggestion = candidate <= thisMonthISO() ? candidate : null;
+  // Läst i början av månaden men inlagd på samma månad: troligen menas månaden innan.
+  const troligenForra = !!avlast && avlast.slice(0, 7) === month && Number(avlast.slice(8)) <= 15;
 
   // Månad får skrivas fritt (t.ex. 202608) och formateras löpande till ÅÅÅÅ-MM.
   const formatMonth = (raw) => {
@@ -76,33 +88,41 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
   const kand = (kind, m) =>
     (matare?.[kind] || []).find((x) => (m.nr ? x.nr === m.nr : m.namn && x.namn === m.namn)) || null;
 
+  // Mätarna kommer från Inställningar och går inte att ändra här. Ett utkast för den
+  // senaste månaden följer med när de ändras där. Äldre och klarmarkerade rapporter
+  // behåller sina, så att ett mätarbyte inte slår bakåt.
+  const foljerInstallningar = !!matare && (!initial || (!initial.klar && !(latestPrev?.month > initial.month)));
+  const blank = () => ({ id: uid(), nr: "", value: "" });
+  const sync = (rows, kind) => {
+    if (!foljerInstallningar) return rows.length ? rows : [blank()];
+    const list = matare.dolda.includes(kind === "waterMeters" ? "vatten" : "el") ? [] : matare[kind];
+    const same = (m, r) => (m.nr ? r.nr === m.nr : !!m.namn && r.namn === m.namn);
+    const known = (r) => list.some((m) => same(m, r));
+    const used = new Set();
+    const out = list.map((m, i) => {
+      const row = rows.find((r) => same(m, r)) || (rows[i] && !known(rows[i]) ? rows[i] : null);
+      if (row) used.add(row);
+      return { id: row?.id || uid(), nr: m.nr, namn: m.namn, value: row?.value ?? "", kand: m };
+    });
+    // En mätare som tagits bort i Inställningar visas så länge den har en ställning.
+    const left = rows.filter((r) => !used.has(r) && r.value !== "").map(({ kand, ...r }) => r);
+    const all = [...out, ...left];
+    return all.length ? all : [blank()];
+  };
+
   const seedMeters = (kind) => {
-    if (!initial && matare) {
-      const rows = matare.dolda.includes(kind === "waterMeters" ? "vatten" : "el") ? [] : matare[kind];
-      return rows.length ? rows.map((m) => ({ id: uid(), nr: m.nr, namn: m.namn, value: "", kand: m })) : [{ id: uid(), nr: "", value: "" }];
-    }
-    if (initial && Array.isArray(initial[kind]) && initial[kind].length) {
-      return initial[kind].map((m) => ({ id: m.id || uid(), nr: m.nr || "", namn: m.namn || "", value: m.value ?? "", kand: kand(kind, m) }));
-    }
-    if (!initial && latestPrev && Array.isArray(latestPrev[kind]) && latestPrev[kind].length) {
-      return latestPrev[kind].map((m) => ({ id: uid(), nr: m.nr || "", value: "" }));
-    }
-    return [{ id: uid(), nr: "", value: "" }];
+    const own = (initial || (matare ? null : latestPrev))?.[kind] || [];
+    return sync(
+      own.map((m) => ({ id: (initial && m.id) || uid(), nr: m.nr || "", namn: m.namn || "", value: initial ? m.value ?? "" : "", kand: kand(kind, m) })),
+      kind
+    );
   };
 
   const [waterMeters, setWaterMeters] = useState(() => seedMeters("waterMeters"));
   const [elMeters, setElMeters] = useState(() => seedMeters("elMeters"));
 
-  const updateMeter = (setter) => (id, key, val) =>
-    setter((list) => list.map((m) => (m.id === id ? { ...m, [key]: val } : m)));
-  const addMeter = (setter) => () =>
-    setter((list) => [...list, { id: uid(), nr: "", value: "" }]);
-  const removeMeter = (setter) => (id) =>
-    setter((list) =>
-      list.length > 1
-        ? list.filter((m) => m.id !== id)
-        : list.map((m) => (m.id === id ? { id: uid(), nr: "", value: "" } : m))
-    );
+  const setMeterValue = (setter) => (id, value) =>
+    setter((list) => list.map((m) => (m.id === id ? { ...m, value } : m)));
 
   // Löpande summa av mätarställningarna (Summa-raden), som i mallen.
   const metersSum = (list) => {
@@ -116,7 +136,7 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
   // rapporten så länge ingen månad är vald.
   const thisReport = { orgId: org?.id, month: monthComplete ? month : "9999-12", dhMeterNr };
   const meterHint = (kind, unit, m, i) => {
-    const prev = previousMeter(allReports, thisReport, kind, m, i);
+    const prev = forraMatare(allReports, thisReport, kind, m, i);
     return <PreviousReading value={m.value} previous={prev?.value} unit={unit} newMeter={prev && differentNr(m.nr, prev.nr)} />;
   };
   const ucHint = (field, value, unit) => {
@@ -135,34 +155,21 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
   const [radReturledn, setRadReturledn] = useState(initial?.radReturledn ?? "");
   const [tappvattenTemp, setTappvattenTemp] = useState(initial?.tappvattenTemp ?? "");
   const [expansionTryck, setExpansionTryck] = useState(initial?.expansionTryck || "");
-  const [paafyllt, setPaafyllt] = useState(initial?.paafyllt || "");
+  const [paafyllt, setPaafyllt] = useState(initial?.paafyllt || (visar("exp", initial?.expansionTryck) ? ` ${PAFYLLT}` : ""));
   const [utfort, setUtfort] = useState(initial?.utfort || "");
   const [atgard, setAtgard] = useState(initial?.atgard || "");
   const [note, setNote] = useState(initial?.note || "");
 
-  // Ändras mätarna under Inställningar medan en ny rapport är öppen följer de med
-  // hit, så länge inga ställningar har skrivits in.
+  // Ändras mätarna under Inställningar medan formuläret är öppet följer de med hit.
+  // Det som redan är ifyllt ligger kvar.
   const matareAtOpen = useRef(matare);
   useEffect(() => {
-    if (initial || !matare || matareAtOpen.current === matare) return;
+    if (!foljerInstallningar || matareAtOpen.current === matare) return;
     matareAtOpen.current = matare;
-    const reseed = (kind) => (list) => (list.every((m) => m.value === "") ? seedMeters(kind) : list);
-    setWaterMeters(reseed("waterMeters"));
-    setElMeters(reseed("elMeters"));
-    if (dhMeterMwh === "") setDhMeterNr(matare.ucNr);
+    setWaterMeters((rows) => sync(rows, "waterMeters"));
+    setElMeters((rows) => sync(rows, "elMeters"));
+    setDhMeterNr(matare.ucNr || "");
   }, [matare]);
-
-  // Tidigare använda mätarnummer för just den här föreningen, per mätartyp —
-  // visas som förslag så man slipper skriva om samma nummer varje månad,
-  // men kan fortfarande skriva ett nytt (t.ex. vid mätarbyte).
-  const priorMeterNrs = (kind) => {
-    const values = (allReports || [])
-      .filter((r) => r.orgId === org?.id && Array.isArray(r[kind]))
-      .flatMap((r) => r[kind].map((m) => m.nr).filter(Boolean));
-    return [...new Set(values)];
-  };
-  const waterOptions = priorMeterNrs("waterMeters");
-  const elOptions = priorMeterNrs("elMeters");
 
   const visarTapp = visar("tapp", initial?.tappvattenTemp);
   const visarExp = visar("exp", initial?.expansionTryck);
@@ -177,8 +184,11 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
       }))
       .filter((m) => m.nr !== "" || m.value != null);
 
+  // Knappen man trycker på avgör om rapporten blir klarmarkerad eller ett utkast.
+  const [andring, setAndring] = useState("");
   const submit = (e) => {
     e.preventDefault();
+    const klar = e.nativeEvent.submitter?.value !== "utkast";
     if (!org || !month) return;
     // Ofullständigt eller ogiltigt månadsformat (kräver ÅÅÅÅ-MM, 01–12).
     if (!monthComplete) return;
@@ -188,6 +198,7 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
     onSubmit({
       orgId: org.id,
       month,
+      avlast,
       waterMeters: cleanMeters(waterMeters),
       elMeters: cleanMeters(elMeters),
       dhMeterNr: dhMeterNr.trim(),
@@ -201,16 +212,29 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
       radReturledn: radReturledn === "" ? null : Number(radReturledn),
       tappvattenTemp: tappvattenTemp === "" ? null : Number(tappvattenTemp),
       expansionTryck: expansionTryck.trim(),
-      paafyllt: paafyllt.trim(),
+      paafyllt: paafyllt.trim() === PAFYLLT ? "" : paafyllt.trim(),
       utfort: utfort.trim(),
       atgard: atgard.trim(),
       note: note.trim(),
-    });
+    }, { klar, kommentar: andring });
   };
 
+  const manadEfterLast =
+    initial && (allReports || []).some((r) => r.orgId === org?.id && r.klar && r.month === shiftMonth(initial.month, 1));
+  const tillInstallningar = (
+    <button type="button" onClick={() => goTab("installningar")} className="fk-btn" style={{ ...S.linkBtn, minHeight: 38 }}>
+      Ändra mätare i Inställningar
+    </button>
+  );
+
   return (
-    <form onSubmit={submit} style={S.formStack}>
-      <FormSection title="Månad">
+    <form
+      onSubmit={submit}
+      // Retur i ett fält ska inte råka klarmarkera en halvfärdig avläsning.
+      onKeyDown={(e) => e.key === "Enter" && e.target.tagName === "INPUT" && e.preventDefault()}
+      style={S.formStack}
+    >
+      <FormSection title="Månad och datum">
         <div style={S.formRow} className="fk-form-row">
           <label style={S.label}>
             <span>Rapportmånad</span>
@@ -239,7 +263,7 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
               <span style={{ fontSize: 12, color: "#5D564B", marginTop: 4, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 {suggestion ? (
                   <>
-                    Nästa månad som saknas: <strong>{monthLabel(suggestion)}</strong>
+                    Månad på tur: <strong>{monthLabel(suggestion)}</strong>
                     <button type="button" style={S.secondaryBtnSmall || S.secondaryBtn} className="fk-btn" onClick={() => setMonth(suggestion)}>
                       Välj
                     </button>
@@ -249,6 +273,19 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
                 )}
               </span>
             )}
+            {monthComplete && troligenForra && (
+              <span style={{ color: "#96600A", fontSize: 12, marginTop: 4, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                Avläst i början av månaden. Då visar siffrorna {monthLabel(shiftMonth(month, -1))}.
+                <button type="button" style={S.secondaryBtnSmall} className="fk-btn" onClick={() => setMonth(shiftMonth(month, -1))}>
+                  Byt månad
+                </button>
+              </span>
+            )}
+          </label>
+          <label style={S.label}>
+            Avläst den
+            <input className="fk-input" style={S.input} type="date" max={todayISO()} value={avlast} onChange={(e) => setAvlast(e.target.value)} />
+            {!avlast && efterhand && <span style={{ fontSize: 12, marginTop: 4 }}>Fyll i om du vet vilken dag det var.</span>}
           </label>
         </div>
       </FormSection>
@@ -259,35 +296,17 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
         title="Vatten"
       >
         {waterMeters.map((m, i) => (
-          <div key={m.id} style={S.formRow} className={m.kand ? undefined : "fk-form-row"}>
-            {m.kand ? (
-              <MeterName meter={m.kand} />
-            ) : (
-              <label style={S.label}>
-                Mätarnummer{waterMeters.length > 1 ? ` ${i + 1}` : ""} (valfritt)
-                <input
-                  className="fk-input"
-                  style={S.input}
-                  value={m.nr}
-                  onChange={(e) => updateMeter(setWaterMeters)(m.id, "nr", e.target.value)}
-                  list="water-meter-options"
-                  placeholder={waterOptions.length ? "Välj tidigare, eller skriv nytt" : ""}
-                />
-              </label>
-            )}
+          <div key={m.id} style={S.formRow}>
+            <MeterName meter={m.kand || m} fallback={waterMeters.length > 1 ? `Vattenmätare ${i + 1}` : "Vattenmätare"} />
             <label style={S.label}>
               Mätarställning (m³)
-              <input className="fk-input" style={S.input} type="number" inputMode="decimal" step="0.01" min="0" value={m.value} onChange={(e) => updateMeter(setWaterMeters)(m.id, "value", e.target.value)} />
+              <input className="fk-input" style={S.input} type="number" inputMode="decimal" step="0.01" min="0" value={m.value} onChange={(e) => setMeterValue(setWaterMeters)(m.id, e.target.value)} />
               {meterHint("waterMeters", "m³", m, i)}
             </label>
-            {!m.kand && <button type="button" onClick={() => removeMeter(setWaterMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>}
           </div>
         ))}
-        <datalist id="water-meter-options">
-          {waterOptions.map((v) => <option key={v} value={v} />)}
-        </datalist>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <button type="button" onClick={addMeter(setWaterMeters)} className="fk-btn" style={{ ...S.secondaryBtnSmall, color: "#86641F", borderColor: "#86641F" }}>+ Lägg till vattenmätare</button>
+          {tillInstallningar}
           {waterMeters.length > 1 && metersSum(waterMeters) != null && (
             <span style={{ ...S.rowSub, margin: 0 }}>Summa ställning: <strong>{metersSum(waterMeters)} m³</strong></span>
           )}
@@ -301,35 +320,17 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
         title="El"
       >
         {elMeters.map((m, i) => (
-          <div key={m.id} style={S.formRow} className={m.kand ? undefined : "fk-form-row"}>
-            {m.kand ? (
-              <MeterName meter={m.kand} />
-            ) : (
-              <label style={S.label}>
-                Mätarnummer{elMeters.length > 1 ? ` ${i + 1}` : ""} (valfritt)
-                <input
-                  className="fk-input"
-                  style={S.input}
-                  value={m.nr}
-                  onChange={(e) => updateMeter(setElMeters)(m.id, "nr", e.target.value)}
-                  list="el-meter-options"
-                  placeholder={elOptions.length ? "Välj tidigare, eller skriv nytt" : ""}
-                />
-              </label>
-            )}
+          <div key={m.id} style={S.formRow}>
+            <MeterName meter={m.kand || m} fallback={elMeters.length > 1 ? `Elmätare ${i + 1}` : "Elmätare"} />
             <label style={S.label}>
               Mätarställning (kWh)
-              <input className="fk-input" style={S.input} type="number" inputMode="decimal" step="0.01" min="0" value={m.value} onChange={(e) => updateMeter(setElMeters)(m.id, "value", e.target.value)} />
+              <input className="fk-input" style={S.input} type="number" inputMode="decimal" step="0.01" min="0" value={m.value} onChange={(e) => setMeterValue(setElMeters)(m.id, e.target.value)} />
               {meterHint("elMeters", "kWh", m, i)}
             </label>
-            {!m.kand && <button type="button" onClick={() => removeMeter(setElMeters)(m.id)} className="fk-btn" style={{ ...S.linkBtn, color: "#A62F1E", alignSelf: "flex-end", paddingBottom: 12 }}>Ta bort</button>}
           </div>
         ))}
-        <datalist id="el-meter-options">
-          {elOptions.map((v) => <option key={v} value={v} />)}
-        </datalist>
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <button type="button" onClick={addMeter(setElMeters)} className="fk-btn" style={{ ...S.secondaryBtnSmall, color: "#86641F", borderColor: "#86641F" }}>+ Lägg till elmätare</button>
+          {tillInstallningar}
           {elMeters.length > 1 && metersSum(elMeters) != null && (
             <span style={{ ...S.rowSub, margin: 0 }}>Summa ställning: <strong>{metersSum(elMeters)} kWh</strong></span>
           )}
@@ -344,11 +345,7 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
       >
         <FormSubBox title="Mätare">
           <div style={S.formRow} className="fk-form-row">
-            <label style={S.label}>
-              Mätarnr
-              <input className="fk-input" style={S.input} value={dhMeterNr} onChange={(e) => setDhMeterNr(e.target.value)} placeholder="t.ex. 1695" />
-              {matare?.ucPlats && <span style={{ fontSize: 12 }}>{matare.ucPlats}</span>}
-            </label>
+            <MeterName meter={{ nr: dhMeterNr, plats: matare?.ucPlats }} fallback="Fjärrvärmemätare" />
             <label style={S.label}>
               Kl. (avläsningstid)
               <input className="fk-input" style={S.input} value={dhKl} onChange={(e) => setDhKl(e.target.value)} placeholder="t.ex. 12:12" />
@@ -364,6 +361,7 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
               {ucHint("dhMeterM3", dhMeterM3, "m³")}
             </label>
           </div>
+          {tillInstallningar}
         </FormSubBox>
 
         <FormSubBox title="Primärkrets (fjärrvärme in)">
@@ -419,8 +417,17 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
 
         <FormSubBox title="Anmärkningar / påfyllt">
           <label style={S.label}>
-            <span style={{ fontWeight: 500 }}>Valfritt</span>
-            <input className="fk-input" style={S.input} value={paafyllt} onChange={(e) => setPaafyllt(e.target.value)} placeholder="t.ex. 1 L i expansionskärl under månaden" />
+            <span style={{ fontWeight: 500 }}>Skriv antalet liter först. Lämna texten som den är om inget fyllts på.</span>
+            <input
+              className="fk-input"
+              style={S.input}
+              value={paafyllt}
+              onChange={(e) => setPaafyllt(e.target.value)}
+              onFocus={(e) => {
+                const el = e.target;
+                if (el.value.trim() === PAFYLLT) setTimeout(() => el.setSelectionRange(0, 0));
+              }}
+            />
           </label>
         </FormSubBox>
       </FormSection>
@@ -444,7 +451,21 @@ export function UtilityReportForm({ org, initial, allReports, onSubmit, onCancel
         </label>
       </details>
 
-      <button type="submit" style={S.addBtn} className="fk-btn">Spara avläsning</button>
+      {initial?.klar && (
+        <label style={S.label}>
+          Vad har du ändrat? (valfritt, sparas i loggen)
+          <input className="fk-input" style={S.input} value={andring} onChange={(e) => setAndring(e.target.value)} placeholder="t.ex. rättade vattenmätaren" />
+          {manadEfterLast && (
+            <span style={{ fontSize: 12, marginTop: 4 }}>
+              Ändrar du en mätarställning behöver även {monthLabel(shiftMonth(initial.month, 1))} öppnas och sparas igen, för den räknas inte om av sig själv.
+            </span>
+          )}
+        </label>
+      )}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button type="submit" value="klar" style={S.addBtn} className="fk-btn">Spara och klarmarkera</button>
+        <button type="submit" value="utkast" style={S.secondaryBtn} className="fk-btn">Spara utkast</button>
+      </div>
     </form>
   );
 }

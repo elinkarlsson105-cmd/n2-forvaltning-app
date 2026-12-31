@@ -135,7 +135,7 @@ export function DriftRapportVy({ state, setState, org, scopedProps, actor, notif
         <MonthSelect reports={reports} month={month} onChange={setPicked} />
       </div>
 
-      <LockNote report={report} />
+      <LockNote report={report} state={state} setState={setState} org={org} actor={actor} notify={notify} />
       <div style={S.panel}>
         {report.klar ? (
           <p style={{ margin: "0 0 14px" }}>

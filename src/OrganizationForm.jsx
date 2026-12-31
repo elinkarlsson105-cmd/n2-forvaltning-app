@@ -3,6 +3,7 @@ import { CONTACT_ROLES, AVTALSNIVAER } from "./konstanter.js";
 import { uid } from "./hjalp.js";
 import { todayISO, fmtDateFull } from "./datum.js";
 import { sammaPriser, nyaPriserFran, prisHistorik } from "./priser.js";
+import { KontrollFalt } from "./KontrollFalt.jsx";
 import { S } from "./utseende.js";
 
 /* ------------------------------ förening (avtalspart) ------------------------------ */
@@ -10,7 +11,8 @@ import { S } from "./utseende.js";
 // Föreningen är avtalsparten: styrelse, rapportmottagare, timpriser och
 // avtalsnivå. Den lagrar ingen mätdata — den ligger på fastigheterna och
 // summeras upp hit.
-export function OrganizationForm({ initial, onSubmit, onCancel }) {
+export function OrganizationForm({ initial, kontrollSvar, onSubmit, onCancel }) {
+  const [kontroller, setKontroller] = useState(kontrollSvar);
   const [name, setName] = useState(initial?.name || "");
   const [orgnr, setOrgnr] = useState(initial?.orgnr || "");
   const [email, setEmail] = useState(initial?.email || "");
@@ -75,6 +77,7 @@ export function OrganizationForm({ initial, onSubmit, onCancel }) {
       email: email.trim(),
       kontaktperson: kontaktperson.trim(),
       startDatum,
+      kontroller,
       avtalsniva,
       vvAuto,
       vvBastal: Number(vvBastal) || 0,
@@ -134,6 +137,8 @@ export function OrganizationForm({ initial, onSubmit, onCancel }) {
         <button type="button" onClick={addAddressRow} style={S.linkBtn}>+ Lägg till adress</button>
         <div style={S.hint}>Har föreningen flera hus lägger du till en rad per adress.</div>
       </div>
+
+      <KontrollFalt value={kontroller} onChange={setKontroller} />
 
       <div style={{ border: "1px solid #DDD2BD", borderRadius: 6, padding: "12px 14px" }}>
         <div style={{ ...S.label, marginBottom: 8 }}>Rapportering till styrelsen</div>

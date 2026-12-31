@@ -47,6 +47,11 @@ const normalizeOrganization = (o) => ({
   // Standard = kvartalsrapport till styrelsen. Plus = månadsvis driftstatus.
   avtalsniva: AVTALSNIVAER.includes(o.avtalsniva) ? o.avtalsniva : "Standard",
   notes: o.notes || "",
+  // Fylls i under Driftrapport → Inställningar.
+  fastighet: o.fastighet || "",
+  driftansvarig: o.driftansvarig || "",
+  // Datum för OVK, energideklaration, hiss och brandskydd. Se kontroller.js.
+  kontroller: o.kontroller || {},
   contacts: Array.isArray(o.contacts) ? o.contacts : [],
   rates: {
     FA: Number(o.rates?.FA || 0),
@@ -230,6 +235,8 @@ const normalizeUtilityReport = (r) => ({
   dhFramledn: r.dhFramledn === "" || r.dhFramledn == null ? null : Number(r.dhFramledn),
   dhReturledn: r.dhReturledn === "" || r.dhReturledn == null ? null : Number(r.dhReturledn),
   dhUtetemp: r.dhUtetemp === "" || r.dhUtetemp == null ? null : Number(r.dhUtetemp),
+  // Dagen då mätarna lästes av (ÅÅÅÅ-MM-DD). recordedAt är dagen då det skrevs in.
+  avlast: r.avlast || "",
   dhKl: r.dhKl || "",
   radFramledn: r.radFramledn === "" || r.radFramledn == null ? null : Number(r.radFramledn),
   radReturledn: r.radReturledn === "" || r.radReturledn == null ? null : Number(r.radReturledn),

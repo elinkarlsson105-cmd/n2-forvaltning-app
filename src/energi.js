@@ -3,6 +3,7 @@ import { round1, pctDiff, fmtNum, fmtPct } from "./hjalp.js";
 import { orgAtemp } from "./data.js";
 import { utilityConsumption, meterConsumption } from "./matare.js";
 import { VARNINGSGRANS, rullande } from "./analys.js";
+import { raknaRiktvarden } from "./riktvarden.js";
 
 /* ------------------------------ driftanalys: beräkningar ------------------------------ */
 
@@ -249,6 +250,7 @@ function lockedValues(state, org, report) {
   return {
     ...own(all.find((r) => r.id === report.id) || report),
     datum: todayISO(),
+    riktvarden: raknaRiktvarden(state, all, org, all.find((r) => r.id === report.id) || report),
     rullande: rullande(state, all, org, all.find((r) => r.id === report.id) || report),
     ifjol: y && {
       id: y.id, orgId: y.orgId, month: y.month,
@@ -261,19 +263,20 @@ function lockedValues(state, org, report) {
 // Körs vid varje sparning. Rapporter som klarmarkerats innan låsningen fanns låses
 // med läget FÖRE den ändring som just sparas.
 export function lockReports(prev, next) {
-  const complete = (r) => (r.klar ? !!r.last?.rullande : !r.last);
+  const complete = (r) => !r.raknaOm && (r.klar ? !!r.last?.rullande : !r.last);
   if (!next?.utilityReports || next.utilityReports.every(complete)) return next;
   const before = new Map((prev?.utilityReports || []).map((r) => [r.id, r]));
   return {
     ...next,
-    utilityReports: next.utilityReports.map((r) => {
-      if (complete(r)) return r;
+    utilityReports: next.utilityReports.map(({ raknaOm, ...r }) => {
+      if (!raknaOm && complete(r)) return r;
       if (!r.klar) {
         const { last, ...open } = r;
         return open;
       }
       const old = before.get(r.id);
-      const [base, source] = old?.klar ? [prev, old] : [next, r];
+      // raknaOm: någon har själv ändrat den låsta rapporten, så det nya gäller.
+      const [base, source] = old?.klar && !raknaOm ? [prev, old] : [next, r];
       const org = (base.organizations || []).find((o) => o.id === r.orgId);
       if (!org) return r;
       // Låst innan månadsjämförelsen fanns: behåll siffrorna, lägg bara till den.
@@ -318,7 +321,7 @@ export function dhDeviations(state, allReports, org) {
   const dQw = pctDiff(now.qw, prev?.qw);
   if (dQw != null && dQw > VARNINGSGRANS.cooling) {
     warnings.push(
-      `Fjärrvärmen tas till vara sämre än i fjol. Avkylningen är ${fmtNum(dT(now.qw), 0)} °C, mot ${fmtNum(dT(prev.qw), 0)} °C i fjol (Q/W ${fmtNum(now.qw)} mot ${fmtNum(prev.qw)}). Kontrollera returtemperatur och värmekurva.`
+      `Fjärrvärmen tas till vara sämre än i fjol. Avkylningen är ${fmtNum(dT(now.qw), 0)} °C, mot ${fmtNum(dT(prev.qw), 0)} °C i fjol. Kontrollera returtemperatur och värmekurva.`
     );
   }
   if (dQw != null && dQw < -10) {
@@ -327,7 +330,16 @@ export function dhDeviations(state, allReports, org) {
     );
   }
   if (!now.klimat) {
-    infos.push("Graddagar saknas för månaden — normalårskorrigering kunde inte göras. Fyll i dem under Inställningar.");
+    infos.push(
+      latest.month >= thisMonthISO()
+        ? "Vädret är inte borträknat ännu. Månadens graddagar kan hämtas när månaden är slut."
+        : "Graddagar saknas för månaden, så vädret är inte borträknat. Hämta dem under Inställningar."
+    );
+  }
+  if (now.klimat && !(now.vv > 0) && !isSummer(latest.month)) {
+    infos.push(
+      "Föreningens varmvatten är inte känt ännu, så värmen räknas om efter vädret som om allt gick till uppvärmning. Det kan slå fel, mest på våren och hösten. Fyll i ett värde för varmvatten under Redigera förening, eller vänta till efter sommaren."
+    );
   }
   if (now.kwhm2 == null) {
     infos.push("Atemp saknas — kWh/m² kan inte räknas. Fyll i Atemp under Redigera förening.");
@@ -367,15 +379,15 @@ export function dhCauseAnalysis(state, allReports, org, report) {
   if (dEnergi != null && dEnergi > 10) {
     if (dQw != null && dQw > 10) {
       lines.push(
-        `Förbrukningen har ökat ${fmtNum(dEnergi, 0)} % samtidigt som Q/W försämrats (${fmtNum(prev.qw)} → ${fmtNum(now.qw)}). Trolig orsak: sämre avkylning i värmesystemet — t.ex. hög returtemperatur, felinställd värmekurva, ventiler som står öppna eller cirkulationsproblem i undercentralen.`
+        `Förbrukningen har ökat ${fmtNum(dEnergi, 0)} % samtidigt som avkylningen försämrats (${fmtNum(dT(prev.qw), 0)} → ${fmtNum(dT(now.qw), 0)} °C). Trolig orsak: sämre avkylning i värmesystemet — t.ex. hög returtemperatur, felinställd värmekurva, ventiler som står öppna eller cirkulationsproblem i undercentralen.`
       );
     } else if (dQw != null) {
       lines.push(
-        `Förbrukningen har ökat ${fmtNum(dEnergi, 0)} % trots att avkylningen (Q/W) inte har försämrats. Trolig orsak: ökat värmebehov snarare än driftfel — t.ex. höjd inomhustemperatur, ökad varmvattenanvändning, ändrad ventilation/vädring eller byggåtgärder som påverkat klimatskalet.`
+        `Förbrukningen har ökat ${fmtNum(dEnergi, 0)} % trots att avkylningen inte har försämrats. Trolig orsak: ökat värmebehov snarare än driftfel — t.ex. höjd inomhustemperatur, ökad varmvattenanvändning, ändrad ventilation/vädring eller byggåtgärder som påverkat klimatskalet.`
       );
     } else {
       lines.push(
-        `Förbrukningen har ökat ${fmtNum(dEnergi, 0)} %. Q/W-data saknas för jämförelsen — fyll i m³ för båda åren för att kunna skilja driftorsaker från ökat värmebehov.`
+        `Förbrukningen har ökat ${fmtNum(dEnergi, 0)} %. Avkylningen kan inte jämföras — fyll i m³ för båda åren för att kunna skilja driftorsaker från ökat värmebehov.`
       );
     }
   }
@@ -384,11 +396,11 @@ export function dhCauseAnalysis(state, allReports, org, report) {
   if (dEnergi != null && dEnergi < -10) {
     if (dQw != null && dQw < 0) {
       lines.push(
-        `Förbrukningen har minskat ${fmtNum(Math.abs(dEnergi), 0)} % och Q/W har samtidigt förbättrats (${fmtNum(prev.qw)} → ${fmtNum(now.qw)}) — minskningen förefaller bero på bättre energiutnyttjande i värmesystemet, t.ex. injustering eller optimerad värmekurva.`
+        `Förbrukningen har minskat ${fmtNum(Math.abs(dEnergi), 0)} % och avkylningen har samtidigt förbättrats (${fmtNum(dT(prev.qw), 0)} → ${fmtNum(dT(now.qw), 0)} °C) — minskningen förefaller bero på bättre energiutnyttjande i värmesystemet, t.ex. injustering eller optimerad värmekurva.`
       );
     } else if (dQw != null && dQw > 10) {
       lines.push(
-        `Förbrukningen har minskat ${fmtNum(Math.abs(dEnergi), 0)} % men Q/W har försämrats — kontrollera att avläsningen stämmer och att undercentralen fungerar som avsett (minskning i kombination med sämre avkylning är ovanligt).`
+        `Förbrukningen har minskat ${fmtNum(Math.abs(dEnergi), 0)} % men avkylningen har försämrats — kontrollera att avläsningen stämmer och att undercentralen fungerar som avsett (minskning i kombination med sämre avkylning är ovanligt).`
       );
     }
   }

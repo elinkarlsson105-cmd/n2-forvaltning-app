@@ -1,12 +1,14 @@
 import { useState, useEffect } from "react";
-import { todayISO, fmtDate, monthLabel, thisMonthISO, shiftMonth } from "./datum.js";
+import { todayISO, fmtDate, fmtDateFull, monthLabel, thisMonthISO, shiftMonth } from "./datum.js";
 import { uid, fmtNum } from "./hjalp.js";
 import { metersTotalConsumption, metersTotalValue } from "./matare.js";
 import { dhEffective, dhKpis } from "./energi.js";
-import { tickDriftItems, untickDriftItems } from "./checklistor.js";
+import { untickDriftItems } from "./checklistor.js";
+import { sparaRapport } from "./klarmarkera.js";
 import { S } from "./utseende.js";
 import { EmptyNote } from "./gemensamt.jsx";
 import { GraddagarPanel } from "./GraddagarPanel.jsx";
+import { ForeningPanel } from "./ForeningPanel.jsx";
 import { MatarePanel } from "./MatarePanel.jsx";
 import { HistorikPanel } from "./HistorikPanel.jsx";
 import { UtilityReportForm } from "./UtilityReportForm.jsx";
@@ -21,6 +23,17 @@ export function DriftInstallningar({ state, setState, org, notify }) {
       <div style={S.sectionHead}>
         <h2 style={S.h2}>Inställningar</h2>
       </div>
+      <ForeningPanel
+        org={org}
+        onSave={(uppgifter) => {
+          setState({
+            ...state,
+            organizations: state.organizations.map((o) => (o.id === org.id ? { ...o, ...uppgifter } : o)),
+            properties: state.properties.map((p) => (p.orgId === org.id ? { ...p, address: uppgifter.address || p.address } : p)),
+          });
+          notify(`Uppgifterna är sparade för ${org.name}`);
+        }}
+      />
       <MatarePanel
         org={org}
         latest={latest}
@@ -42,7 +55,7 @@ export function DriftInstallningar({ state, setState, org, notify }) {
   );
 }
 
-export function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, notify }) {
+export function Driftrapporter({ state, setState, scopedProps, selectedOrg, actor, notify, goTab }) {
   // Föreningen för det aktuella urvalet. Rapporten adresseras alltid till
   // föreningen — även när den bara omfattar en av dess fastigheter.
   const org =
@@ -73,7 +86,8 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
 
   const editingReport = editingId ? reports.find((r) => r.id === editingId) : null;
 
-  const saveReport = (payload) => {
+  // klar = klarmarkera direkt, annars sparas ett utkast.
+  const saveReport = (payload, { klar, kommentar }) => {
     // Spärr: går inte att rapportera en månad som inte inträffat ännu —
     // gäller både nya rapporter och när man redigerar en befintlig.
     if (payload.month > thisMonthISO()) {
@@ -88,11 +102,16 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
         notify(`${monthLabel(payload.month)} finns redan registrerad för föreningen — välj en annan månad`);
         return;
       }
-      setState({
-        ...state,
-        utilityReports: state.utilityReports.map((r) => (r.id === editingId ? { ...r, ...payload } : r)),
+      const old = state.utilityReports.find((r) => r.id === editingId);
+      if (!old) return;
+      const res = sparaRapport(state, old, { ...old, ...payload }, {
+        klar,
+        actor,
+        kommentar,
+        handelse: old.klar ? (klar ? "Ändrad" : "Ändrad till utkast") : klar ? "Klarmarkerad" : "Utkast sparat",
       });
-      notify("Driftrapport uppdaterad");
+      setState(res.state);
+      notify(savedMsg(payload.month, klar, res));
     } else {
       // Skydda historiken: varje förening får EN rapport per månad. Finns
       // månaden redan skapas ingen dubblett — redigera den befintliga i stället.
@@ -100,22 +119,24 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
         (r) => r.orgId === payload.orgId && r.month === payload.month
       );
       if (exists) {
-        notify(`${monthLabel(payload.month)} finns redan registrerad — öppna den via Redigera i stället`);
+        notify(`${monthLabel(payload.month)} finns redan registrerad — öppna den i listan i stället`);
         return;
       }
       const report = { id: uid(), ...payload, recordedBy: actor || "Okänd", recordedAt: todayISO() };
-      setState({ ...state, utilityReports: [...(state.utilityReports || []), report] });
-      notify("Driftrapport sparad");
+      const res = sparaRapport(state, null, report, { klar, actor, handelse: klar ? "Sparad och klarmarkerad" : "Utkast sparat" });
+      setState(res.state);
+      notify(savedMsg(payload.month, klar, res));
     }
     setShowForm(false);
     setEditingId(null);
   };
 
+  const savedMsg = (month, klar, res) =>
+    klar
+      ? `${monthLabel(month)} är klar${res.ticked ? " och avprickad i checklistan" : ""}`
+      : `${monthLabel(month)} är sparad som utkast${res.unticked ? " och avprickningen i checklistan är borttagen" : ""}`;
+
   const startEdit = (r) => {
-    if (r.klar) {
-      notify("Rapporten är klarmarkerad — lås upp den först för att justera");
-      return;
-    }
     setEditingId(r.id);
     setShowForm(true);
     // Formuläret ligger ovanför listan — scrolla dit så det syns att
@@ -124,43 +145,14 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
   };
 
   const markKlar = (r) => {
-    const res = tickDriftItems(state, r, actor);
-    setState({
-      ...res.state,
-      utilityReports: state.utilityReports.map((x) =>
-        x.id === r.id
-          ? {
-              ...x,
-              klar: true,
-              klarAt: todayISO(),
-              klarAv: actor || "Okänd",
-              laslogg: [...(x.laslogg || []), { datum: todayISO(), av: actor || "Okänd", handelse: "Klarmarkerad" }],
-            }
-          : x
-      ),
-    });
-    notify(`${monthLabel(r.month)} klarmarkerad${res.ticked ? " och avprickad i checklistan" : ""} — rapporten kan nu skickas`);
+    const res = sparaRapport(state, r, r, { klar: true, actor, handelse: "Klarmarkerad" });
+    setState(res.state);
+    notify(savedMsg(r.month, true, res));
   };
 
   const unlockKlar = (r, reason) => {
-    const res = untickDriftItems(state, r, actor, "låstes upp");
-    setState({
-      ...res.state,
-      utilityReports: state.utilityReports.map((x) =>
-        x.id === r.id
-          ? {
-              ...x,
-              klar: false,
-              klarAt: null,
-              klarAv: null,
-              laslogg: [
-                ...(x.laslogg || []),
-                { datum: todayISO(), av: actor || "Okänd", handelse: "Upplåst", kommentar: (reason || "").trim() },
-              ],
-            }
-          : x
-      ),
-    });
+    const res = sparaRapport(state, r, r, { klar: false, actor, handelse: "Upplåst", kommentar: reason });
+    setState(res.state);
     setUnlockingId(null);
     setUnlockReason("");
     notify(`${monthLabel(r.month)} upplåst för justering${res.unticked ? " och avprickningen i checklistan är borttagen" : ""}`);
@@ -225,6 +217,7 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
           org={org}
           initial={editingReport}
           allReports={allReports}
+          goTab={goTab}
           onSubmit={saveReport}
           onCancel={() => {
             setShowForm(false);
@@ -265,7 +258,7 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
                       {monthLabel(r.month)}
                       {showPropertyTag && <span style={S.propertyTag}>{propName(r.propertyId)}</span>}
                     </div>
-                    <div style={S.issueMeta}>{summaryLine}</div>
+                    <div style={S.issueMeta}>{r.avlast ? `Avläst ${fmtDateFull(r.avlast)} · ` : ""}{summaryLine}</div>
                   </div>
                   {r.klar ? (
                     <span style={{ ...S.statusPill, background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47", whiteSpace: "nowrap" }}>
@@ -315,7 +308,10 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
                     {r.utfort && <div style={{ ...S.rowSub, marginTop: 4 }}>Utfört: {r.utfort}</div>}
                     {r.atgard && <div style={{ ...S.rowSub, marginTop: 4 }}>Rekommenderad åtgärd: {r.atgard}</div>}
                     {r.note && <div style={{ ...S.rowSub, marginTop: 4 }}>{r.note}</div>}
-                    <div style={{ ...S.rowSub, marginTop: 4 }}>Registrerad av {r.recordedBy}</div>
+                    <div style={{ ...S.rowSub, marginTop: 4 }}>
+                      {r.avlast ? `Avläst ${fmtDateFull(r.avlast)}${r.dhKl ? ` kl. ${r.dhKl}` : ""}. ` : ""}
+                      Registrerad{r.recordedAt ? ` ${fmtDateFull(r.recordedAt)}` : ""} av {r.recordedBy}
+                    </div>
 
                     {(r.laslogg || []).length > 0 && (
                       <div style={{ ...S.rowSub, marginTop: 8, fontSize: 12 }}>
@@ -332,7 +328,7 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
                     {unlockingId === r.id && (
                       <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6 }}>
                         <div style={{ ...S.rowSub, marginBottom: 6 }}>
-                          Ange varför rapporten låses upp — det sparas i loggen tillsammans med vem och när.
+                          Rapporten blir ett utkast igen. Ange varför — det sparas i loggen tillsammans med vem och när.
                           När du klarmarkerar igen räknas månaden om med dagens inställningar.
                           {allReports.some((x) => x.orgId === r.orgId && x.klar && x.month === shiftMonth(r.month, 1)) &&
                             ` Rättar du en mätarställning behöver även ${monthLabel(shiftMonth(r.month, 1))} låsas upp och klarmarkeras igen, för den ändras inte av sig själv.`}
@@ -363,9 +359,14 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
 
                     <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
                       {r.klar ? (
-                        <button style={S.secondaryBtnSmall || S.secondaryBtn} className="fk-btn" onClick={() => { setUnlockingId(r.id); setUnlockReason(""); }}>
-                          Lås upp
-                        </button>
+                        <>
+                          <button style={S.stampBtn} className="fk-btn" onClick={() => startEdit(r)}>
+                            Ändra
+                          </button>
+                          <button style={S.secondaryBtnSmall} className="fk-btn" onClick={() => { setUnlockingId(r.id); setUnlockReason(""); }}>
+                            Lås upp
+                          </button>
+                        </>
                       ) : (
                         <>
                           <button
@@ -376,7 +377,7 @@ export function Driftrapporter({ state, setState, scopedProps, selectedOrg, acto
                             Klarmarkera
                           </button>
                           <button style={S.stampBtn} className="fk-btn" onClick={() => startEdit(r)}>
-                            Redigera
+                            Fortsätt fylla i
                           </button>
                           {confirmDeleteId === r.id ? (
                             <button

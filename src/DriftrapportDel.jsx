@@ -4,7 +4,7 @@ import { GLOBAL_CSS, S } from "./utseende.js";
 import { savedText, EmptyNote } from "./gemensamt.jsx";
 import { loggaUt } from "./Utloggning.jsx";
 import { harHalvskrivet } from "./halvskrivet.js";
-import { DRIFT_TABS } from "./rapporter.js";
+import { DRIFT_TABS, manadsLage } from "./rapporter.js";
 import { DriftGuide } from "./DriftGuide.jsx";
 import { DriftAnalysVy } from "./DriftAnalysVy.jsx";
 import { DriftRapportVy } from "./DriftRapportVy.jsx";
@@ -114,6 +114,7 @@ export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, n
                 selectedOrg={org}
                 actor={actor}
                 notify={notify}
+                goTab={goTab}
               />
             </div>
             <div hidden={tab !== "installningar"}>
@@ -135,6 +136,7 @@ export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, n
               const latest = (state.utilityReports || [])
                 .filter((r) => r.orgId === o.id)
                 .reduce((a, r) => (!a || r.month > a.month ? r : a), null);
+              const nu = manadsLage(state, o);
               const sent = (state.rapportlogg || [])
                 .filter((l) => l.orgId === o.id)
                 .reduce((a, l) => (!a || l.datum > a.datum ? l : a), null);
@@ -142,20 +144,20 @@ export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, n
                 <a key={o.id} {...link(`${DRIFT_PATH}/${o.id}`)} style={S.ownCard} className="fk-btn">
                   <div style={S.cardHeading}>{o.name}</div>
                   {o.address && <div style={S.rowSub}>{o.address}</div>}
-                  <div style={S.ownCardRow}>
+                  {nu && (
+                    <div style={{ marginTop: 10, fontSize: 15, fontWeight: 600, color: nu.lage === "klar" ? "#2F6B47" : "#96600A" }}>
+                      {{ klar: `✓ ${monthLabel(nu.month)} är klar`, utkast: `${monthLabel(nu.month)} är ett utkast`, saknas: `${monthLabel(nu.month)} är inte avläst` }[nu.lage]}
+                    </div>
+                  )}
+                  {(!nu || nu.lage === "saknas") && <div style={S.ownCardRow}>
                     <span>
                       {latest
-                        ? `Senaste: ${monthLabel(latest.month)}`
+                        ? `Senaste avläsning: ${monthLabel(latest.month)}`
                         : o.startDatum > todayISO()
                         ? `Startar ${fmtDateFull(o.startDatum)}`
                         : "Ingen rapport ännu"}
                     </span>
-                    {latest && (
-                      <span style={{ ...S.statusPill, ...(latest.klar ? { background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47" } : {}) }}>
-                        {latest.klar ? "Klarmarkerad" : "Utkast"}
-                      </span>
-                    )}
-                  </div>
+                  </div>}
                   {sent && <div style={{ ...S.rowSub, marginTop: 6 }}>Senast skickad {fmtDate(sent.datum)}</div>}
                 </a>
               );

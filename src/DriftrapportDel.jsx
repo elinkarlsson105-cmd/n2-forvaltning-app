@@ -79,26 +79,8 @@ export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, n
 
       {org && (
         <section style={S.ownHero}>
-          <h1 className="fk-sr">{org.name}</h1>
-          <div style={S.ownVal}>
-            <label htmlFor="drift-forening" style={S.ownValLabel}>Förening</label>
-            <select
-              id="drift-forening"
-              className="fk-input"
-              value={org.id}
-              onChange={(e) => {
-                const till = e.target.value;
-                if (harHalvskrivet(document) && !window.confirm("Du har något som inte är sparat. Det försvinner om du byter förening. Vill du byta ändå?")) return;
-                goTo(till ? `${DRIFT_PATH}/${till}${tab ? `/${tab}` : ""}` : DRIFT_PATH);
-              }}
-              style={S.ownValSelect}
-            >
-              <option value="">Alla föreningar</option>
-              {organizations.map((o) => (
-                <option key={o.id} value={o.id}>{o.name}</option>
-              ))}
-            </select>
-          </div>
+          <a {...link(DRIFT_PATH)} style={S.ownBack}>← Alla föreningar</a>
+          <h1 style={S.ownHeroTitle}>{org.name}</h1>
           <nav ref={tabsRef} style={S.ownTabs} aria-label="Delar">
             {DRIFT_TABS.map((t) => (
               <a

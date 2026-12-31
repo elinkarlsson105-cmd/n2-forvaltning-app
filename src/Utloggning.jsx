@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "./lib/supabaseClient";
 import { S } from "./utseende.js";
+import { finnsOsparat, rensaOsparat } from "./osparat.js";
 
 /* ------------------------------------------------------------------ */
 /*  Utloggning. Tillsyner (public/besiktning.html) delar inloggning    */
@@ -58,7 +59,7 @@ const rensaTillsynerPaEnheten = async () => {
 export const loggaUt = () => window.dispatchEvent(new Event("n2-logga-ut"));
 
 export function LoggaUtRuta() {
-  const [lage, setLage] = useState(null); // null | { oskickade } | { fel }
+  const [lage, setLage] = useState(null); // null | { oskickade, osparat } | { fel }
 
   const slutfor = useCallback(async () => {
     setLage(null);
@@ -68,6 +69,7 @@ export function LoggaUtRuta() {
       setLage({ fel: "Det gick inte att logga ut. Kontrollera nätet och försök igen." });
       return;
     }
+    await rensaOsparat();
     try {
       await rensaTillsynerPaEnheten();
     } catch (e) {
@@ -84,7 +86,8 @@ export function LoggaUtRuta() {
         setLage({ fel: "Det gick inte att kontrollera om alla tillsyner är skickade. Öppna Tillsyner och logga ut därifrån." });
         return;
       }
-      if (oskickade) setLage({ oskickade });
+      const osparat = await finnsOsparat();
+      if (oskickade || osparat) setLage({ oskickade, osparat });
       else slutfor();
     };
     window.addEventListener("n2-logga-ut", starta);
@@ -97,7 +100,9 @@ export function LoggaUtRuta() {
       <div role="dialog" aria-modal="true" aria-label="Logga ut" style={{ ...S.modalPanel, maxWidth: 420, fontFamily: "Inter, sans-serif", color: "#1C1915" }} onClick={(e) => e.stopPropagation()}>
         <h2 style={{ ...S.sectionTitle, marginTop: 0 }}>{lage.fel ? "Du är fortfarande inloggad" : "Logga ut ändå?"}</h2>
         <p style={{ fontSize: 14, lineHeight: 1.5 }}>
-          {lage.fel ||
+          {lage.fel}
+          {lage.osparat && "Den senaste ändringen i N2-appen är inte sparad än. Loggar du ut nu försvinner den. Avbryt och tryck på Försök spara igen när du har nät. "}
+          {lage.oskickade > 0 &&
             `${lage.oskickade === 1 ? "En ändring" : `${lage.oskickade} ändringar`} i Tillsyner har inte skickats än och finns bara på den här enheten. Loggar du ut nu försvinner det. Öppna Tillsyner med nät först, så skickas allt.`}
         </p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>

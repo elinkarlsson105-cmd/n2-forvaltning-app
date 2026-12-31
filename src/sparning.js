@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "./lib/supabaseClient";
 import { seedState, normalize } from "./data.js";
 import { lockReports } from "./energi.js";
+import { laggOsparat, taBortOsparat, hamtaOsparat } from "./osparat.js";
 
 /* ------------------------------------------------------------------ */
 /*  Fönsterkort — planeringsverktyg för fastighetsskötare              */
@@ -97,13 +98,15 @@ async function fetchJournal() {
 const LOAD_ERROR = "Kunde inte hämta journalen. Kontrollera internetanslutningen och försök igen. Inget har ändrats eller sparats.";
 const SAVE_ERROR = "Kunde inte spara just nu (kontrollera internetanslutning). Ändringen finns kvar i vyn — stäng inte appen, utan tryck på \"Försök spara igen\".";
 
-export function useAppState() {
+export function useAppState(anvandare) {
   const [state, setView] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [lastSavedAt, setLastSavedAt] = useState(null);
+  // Ändringar från förra gången som aldrig hann sparas.
+  const [osparat, setOsparat] = useState([]);
 
   // server  = det senaste vi vet ligger i databasen, med tidsstämpeln som version
   // current = det som visas, inklusive ändringar som inte är sparade än
@@ -133,6 +136,13 @@ export function useAppState() {
         row = await fetchJournal();
         if (!row) throw new Error("Journalen gick inte att läsa");
       }
+      // Det som ändå kom fram till databasen behöver ingen fråga.
+      const kvar = [];
+      for (const x of await hamtaOsparat(anvandare)) {
+        if (sameJson(mergeState(x.bas, normalize(x.mitt), row.data), row.data)) taBortOsparat(x.id);
+        else kvar.push(x);
+      }
+      setOsparat(kvar);
       server.current = row;
       show(row.data);
     } catch (err) {
@@ -141,7 +151,7 @@ export function useAppState() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [anvandare]);
 
   // Hämtar det senaste när någon annan har sparat, eller när appen öppnas igen.
   const refresh = useCallback(async () => {
@@ -216,6 +226,7 @@ export function useAppState() {
     }
     running.current = false;
     setSaving(false);
+    if (!dirty.current) taBortOsparat();
     if (recheck.current) {
       recheck.current = false;
       refresh();
@@ -248,10 +259,18 @@ export function useAppState() {
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
+    // Webbläsaren frågar innan sidan stängs om något inte är sparat än.
+    const varna = (e) => {
+      if (!dirty.current && !running.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", varna);
     return () => {
       supabase.removeChannel(channel);
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
+      window.removeEventListener("beforeunload", varna);
     };
   }, [load, refresh, flush]);
 
@@ -266,10 +285,23 @@ export function useAppState() {
       if (typeof update !== "function" && rendered.current !== cur) next = mergeState(rendered.current, next, cur);
       show(lockReports(cur, next));
       dirty.current = true;
+      laggOsparat(anvandare, server.current.data, current.current);
       flush();
     },
-    [flush]
+    [flush, anvandare]
   );
 
-  return { state, setState: persist, loading, loadError, reload: load, saving, error, retry: flush, lastSavedAt };
+  // Lägger in det som inte hann sparas i det som gäller nu, på samma sätt som när
+  // två har ändrat samtidigt.
+  const sparaOsparat = useCallback(() => {
+    persist((cur) => osparat.reduce((s, x) => mergeState(x.bas, normalize(x.mitt), s), cur));
+    osparat.forEach((x) => taBortOsparat(x.id));
+    setOsparat([]);
+  }, [osparat, persist]);
+  const slangOsparat = useCallback(() => {
+    osparat.forEach((x) => taBortOsparat(x.id));
+    setOsparat([]);
+  }, [osparat]);
+
+  return { state, setState: persist, loading, loadError, reload: load, saving, error, retry: flush, lastSavedAt, osparat, sparaOsparat, slangOsparat };
 }

@@ -8,6 +8,7 @@ import { FONT_IMPORT, GLOBAL_CSS, S } from "./utseende.js";
 import { Modal } from "./gemensamt.jsx";
 import { Header } from "./Header.jsx";
 import { loggaUt, LoggaUtRuta } from "./Utloggning.jsx";
+import { OsparatRuta } from "./OsparatRuta.jsx";
 import { LoginScreen } from "./LoginScreen.jsx";
 import { PublicFelanmalanForm } from "./PublicFelanmalan.jsx";
 import { OrganizationForm } from "./OrganizationForm.jsx";
@@ -75,7 +76,7 @@ function detectStandalone() {
 }
 
 function AuthenticatedApp({ session }) {
-  const { state, setState, loading, loadError, reload, saving, error, retry, lastSavedAt } = useAppState();
+  const { state, setState, loading, loadError, reload, saving, error, retry, lastSavedAt, osparat, sparaOsparat, slangOsparat } = useAppState(session.user.id);
   const [propertyId, setPropertyId] = useState("all");
   const actorName = session.user.email;
   const [tab, setTab] = useState("oversikt");
@@ -140,6 +141,10 @@ function AuthenticatedApp({ session }) {
         </div>
       </div>
     );
+  }
+
+  if (osparat.length > 0) {
+    return <OsparatRuta andringar={osparat} onSpara={sparaOsparat} onSlang={slangOsparat} />;
   }
 
   const properties = state.properties;

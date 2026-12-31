@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { STATUSES, STATUS_COLORS } from "./konstanter.js";
 import { todayISO, fmtDate } from "./datum.js";
 import { uid } from "./hjalp.js";
 import { S } from "./utseende.js";
 import { EmptyNote, PropertyPicker, useForening, CollapsibleSectionTitle } from "./gemensamt.jsx";
 
-export function Arenden({ state, setState, scopedProps, actor, notify }) {
+export function Arenden({ state, setState, scopedProps, actor, notify, oppnaId, onOppnad }) {
   const [showForm, setShowForm] = useState(false);
   // Vilket ärende som just nu klarmarkeras (då krävs en lösningskommentar).
   const [resolveTarget, setResolveTarget] = useState(null);
@@ -33,6 +33,15 @@ export function Arenden({ state, setState, scopedProps, actor, notify }) {
     });
   // Hanterade ärenden är dolda som standard och fälls ut aktivt.
   const [showDoneIssues, setShowDoneIssues] = useState(false);
+
+  // Fäll ut ärendet som valdes i sökningen och rulla fram till det.
+  useEffect(() => {
+    if (!oppnaId) return;
+    setExpanded((prev) => new Set(prev).add(oppnaId));
+    if (state.issues.find((i) => i.id === oppnaId)?.status === "Klar") setShowDoneIssues(true);
+    onOppnad();
+    requestAnimationFrame(() => document.getElementById(`arende-${oppnaId}`)?.scrollIntoView({ block: "center" }));
+  }, [oppnaId]);
 
   const ids = new Set(scopedProps.map((p) => p.id));
   const showPropertyTag = scopedProps.length > 1;
@@ -197,6 +206,7 @@ export function Arenden({ state, setState, scopedProps, actor, notify }) {
     return (
       <div
         key={i.id}
+        id={`arende-${i.id}`}
         style={{
           ...S.issueCard,
           ...(done

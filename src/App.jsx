@@ -20,6 +20,7 @@ import { Arenden } from "./Arenden.jsx";
 import { Debitering } from "./Debitering.jsx";
 import { Backup } from "./Backup.jsx";
 import { ArendeQueue } from "./ArendeQueue.jsx";
+import { Sok } from "./Sok.jsx";
 import { DRIFT_PATH, usePath, DriftrapportDel } from "./DriftrapportDel.jsx";
 
 export default function App() {
@@ -89,6 +90,9 @@ function AuthenticatedApp({ session }) {
     setKvarFlikar((k) => new Set([...k].filter((x) => x !== tab).concat(halvskrivet ? tab : [])));
     setTabNu(id);
   };
+  // Det som valdes i sökningen. Fliken öppnar det och nollställer sedan värdet.
+  const [oppna, setOppna] = useState(null); // null | { flik, id }
+  const oppnaIFlik = (flik) => ({ oppnaId: oppna?.flik === flik ? oppna.id : null, onOppnad: () => setOppna(null) });
   // Standalone-läget avgörs vid start och styr om navigeringen visas som
   // hamburgermeny (installerad app) eller som flikrad (webbläsare).
   const [isStandalone] = useState(detectStandalone);
@@ -268,6 +272,16 @@ function AuthenticatedApp({ session }) {
     notify("Förening raderad");
   };
 
+  const oppnaTraff = ({ flik, id, propertyId: pid }) => {
+    // Är en annan förening vald byts den till träffens.
+    if (!scopedProps.some((p) => p.id === pid)) {
+      const orgId = properties.find((p) => p.id === pid)?.orgId;
+      setPropertyId(orgId ? `org:${orgId}` : "all");
+    }
+    setOppna({ flik, id });
+    setTab(flik);
+  };
+
   const visaFlik = (id) => tab === id || kvarFlikar.has(id);
 
   const tabs = [
@@ -395,6 +409,7 @@ function AuthenticatedApp({ session }) {
               )}
 
               <main style={S.main} className="fk-scroll">
+                <Sok state={state} billing={billing} onOppna={oppnaTraff} />
                 {visaFlik("oversikt") && (
                   <div data-flik="oversikt" hidden={tab !== "oversikt"}>
                     <Oversikt
@@ -422,6 +437,7 @@ function AuthenticatedApp({ session }) {
                 {visaFlik("arenden") && (
                   <div data-flik="arenden" hidden={tab !== "arenden"}>
                     <Arenden
+                      {...oppnaIFlik("arenden")}
                       state={state}
                       setState={setState}
                       scopedProps={scopedProps}
@@ -434,6 +450,7 @@ function AuthenticatedApp({ session }) {
                   <div data-flik="felanmalan" hidden={tab !== "felanmalan"}>
                     <ArendeQueue
                       type="felanmalan"
+                      {...oppnaIFlik("felanmalan")}
                       title="Felanmälningar"
                       newLabel="+ Ny felanmälan"
                       titleFieldLabel="Vad är felet?"
@@ -450,6 +467,7 @@ function AuthenticatedApp({ session }) {
                   <div data-flik="tillaggstjanst" hidden={tab !== "tillaggstjanst"}>
                     <ArendeQueue
                       type="tillaggstjanst"
+                      {...oppnaIFlik("tillaggstjanst")}
                       title="Tilläggstjänster"
                       newLabel="+ Ny tilläggstjänst"
                       titleFieldLabel="Vad gäller tjänsten?"
@@ -465,6 +483,7 @@ function AuthenticatedApp({ session }) {
                 {visaFlik("debitering") && (
                   <div data-flik="debitering" hidden={tab !== "debitering"}>
                     <Debitering
+                      {...oppnaIFlik("debitering")}
                       state={state}
                       scopedProps={scopedProps}
                       billing={billing}

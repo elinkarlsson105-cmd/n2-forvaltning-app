@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { fmtDate } from "./datum.js";
 import {
   sorteraTidrader,
@@ -21,7 +21,7 @@ import { PrintableBasis } from "./Underlag.jsx";
 
 /* ------------------------------ debitering ------------------------------ */
 
-export function Debitering({ state, scopedProps, billing, notify }) {
+export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOppnad }) {
   const [openOrderId, setOpenOrderId] = useState(null);
   const [printingBasis, setPrintingBasis] = useState(null); // { basis, order }
   const [sortBy, setSortBy] = useState("datum-senaste");
@@ -38,6 +38,17 @@ export function Debitering({ state, scopedProps, billing, notify }) {
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
+
+  // Öppna ordern som valdes i sökningen.
+  useEffect(() => {
+    if (!oppnaId) return;
+    setPrintingBasis(null);
+    setFilterType("alla");
+    setFilterCategory("alla");
+    setFilterProperty("alla");
+    setOpenOrderId(oppnaId);
+    onOppnad();
+  }, [oppnaId]);
 
   const ids = new Set(scopedProps.map((p) => p.id));
   const showPropertyTag = scopedProps.length > 1;
@@ -119,6 +130,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
   if (openOrder) {
     return (
       <OrderDetail
+        key={openOrder.id}
         order={openOrder}
         propertyName={propName(openOrder.propertyId)}
         entries={sorteraTidrader(billing.entriesFor(openOrder.id), true)}

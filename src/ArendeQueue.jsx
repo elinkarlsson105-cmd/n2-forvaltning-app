@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { todayISO, fmtDate } from "./datum.js";
 import { sorteraTidrader, harFaktureradTid, mejladText } from "./underlag.js";
 import { S } from "./utseende.js";
@@ -29,7 +29,7 @@ export function KallaRad({ order }) {
   );
 }
 
-export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder, emptyText, state, scopedProps, billing, notify }) {
+export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder, emptyText, state, scopedProps, billing, notify, oppnaId, onOppnad }) {
   const [showForm, setShowForm] = useState(false);
   const [openOrderId, setOpenOrderId] = useState(null);
   // Vilka orderkort som är utfällda i listan (kompakt vy, som Ärenden-fliken).
@@ -48,6 +48,16 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
   const [filterProperty, setFilterProperty] = useState("alla");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterActive = filterCategory !== "alla" || filterProperty !== "alla";
+
+  // Öppna ordern som valdes i sökningen.
+  useEffect(() => {
+    if (!oppnaId) return;
+    setPrintingBasis(null);
+    setFilterCategory("alla");
+    setFilterProperty("alla");
+    setOpenOrderId(oppnaId);
+    onOppnad();
+  }, [oppnaId]);
 
   const ids = new Set(scopedProps.map((p) => p.id));
   const showPropertyTag = scopedProps.length > 1;
@@ -92,6 +102,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
     const canStillEdit = !openOrder.cancelled && openOrder.status !== "Klar";
     return (
       <OrderDetail
+        key={openOrder.id}
         order={openOrder}
         propertyName={propName(openOrder.propertyId)}
         entries={sorteraTidrader(billing.entriesFor(openOrder.id), true)}

@@ -260,8 +260,6 @@ dialog.signera[open]{position:fixed;inset:0;width:100vw;height:100dvh;max-width:
 .stegmatare i.ok{background:var(--guld-mork)}
 
 /* övergripande tillsyn: prioritet i stället för anmärkning */
-.nysort{display:flex;flex-wrap:wrap;gap:16px 28px}.nysort>div{display:grid;gap:6px;justify-items:start}.nysort small{color:#cfc5b3;font-size:14px}
-.kort .sort{font-size:13px;color:var(--guld-mork);font-weight:600;margin-bottom:4px}
 .metodrad{display:flex;flex-wrap:wrap;gap:8px 28px}
 .val.prio{grid-template-columns:repeat(3,minmax(0,1fr))}.val.prio button,.val.prio button:nth-child(n+4){grid-column:auto;min-height:46px;color:var(--ink)}
 .val.prio button[aria-pressed=true]{color:#fff}
@@ -274,6 +272,30 @@ dialog.signera[open]{position:fixed;inset:0;width:100vw;height:100dvh;max-width:
 .sakerhet{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500}
 .sakerhet input{width:22px;height:22px}
 .antalbrist{margin:20px 0 0;color:var(--rod)}
+/* startsidan: en flik per sort, en rad per tillsyn */
+.hero.start{padding-bottom:0}
+.sorter{display:flex;gap:4px;margin-top:18px}
+.sorter button{background:none;border:0;border-bottom:3px solid transparent;color:#cfc5b3;font:inherit;font-size:17px;min-height:52px;padding:0 20px;cursor:pointer}
+.sorter button[aria-current]{color:var(--guld-ljus);border-color:var(--guld);font-weight:600}
+.sorter span{display:inline-block;min-width:24px;margin-left:6px;padding:1px 7px;border-radius:12px;background:rgba(236,208,138,.16);font-size:13px;text-align:center}
+.sortrad{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px 24px}
+.sortrad p{margin:10px 0 0}
+.sokrad{margin-top:24px;max-width:480px}
+#listor{margin-top:32px}
+#listor .grupp h2{font-size:22px}
+#listor .grupp h2::after{display:none}
+#listor .lista{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+#listor .kort{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,5fr) minmax(130px,2fr);gap:8px 24px;align-items:center;padding:14px 20px;border-top:1px solid var(--linje);border-left:3px solid var(--guld)}
+.kort .nasta{font-size:15px}
+.kort .nasta small{display:block;color:var(--dampad);font-size:13px}
+.kort .taggar{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.avslutade summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:10px;list-style:none}
+.avslutade summary::-webkit-details-marker{display:none}
+.avslutade summary::before{content:"▸";color:var(--guld-mork)}
+.avslutade[open] summary::before{content:"▾"}
+#listor .avslutade .kort{border-left-color:var(--linje)}
+@media(max-width:700px){#listor .kort{grid-template-columns:minmax(0,1fr)}.kort .taggar{justify-content:flex-start}.sorter{gap:0}.sorter button{flex:1;padding:0 6px;font-size:16px}.sortrad .btn{width:100%}}
+#listor h3,#listor h2{font-variant-numeric:lining-nums}
 </style>
 </head>
 <body>
@@ -716,7 +738,7 @@ const MALLAR = {
     tillvalspunkter: { "62": "forrad", "63": "nycklar" }, // visas bara när tillvalet är beställt
     nivaer: [
       ["Nivå 1. Okulär överlåtelsetillsyn", "Standard och ingår alltid. Synliga installationer, synliga skador och läckagerisker, förändringar mot tillgänglig planritning, direkt relevanta tillstånd, dokumentation och foton. Orsak, åtgärdsförslag, kostnad och ansvar ingår inte. Att öppna ett fönster eller stänga en dörr hör hit."],
-      ["Nivå 2. Kompletterande kontroller", "Beställs separat och väljs under Uppgifter: fuktindikering, enkel funktionskontroll (till exempel att spola i kranar och starta köksfläkten), fördjupad dokumentationskontroll, förråd, nycklar och efterkontroll. Kräver rätt kunskap och utrustning."],
+      ["Nivå 2. Kompletterande kontroller", "Beställs separat och väljs under Uppgifter: fuktindikering, enkel funktionskontroll (till exempel att spola i kranar och starta köksfläkten), fördjupad dokumentationskontroll, förråd och efterkontroll. Kräver rätt kunskap och utrustning."],
       ["Nivå 3. Teknisk specialistutredning", "Görs av specialist på separat uppdrag: bärighet, fuktutredning, elbesiktning, ventilationsmätning, OVK och bedömning av tätskikt."],
     ],
     formuleringar: [
@@ -732,6 +754,7 @@ const MALLAR = {
       ["Planlösning godkänd", "Ingen synlig avvikelse mot tillgänglig ritning"],
       ["Inga fel förekommer", "Inga anmärkningar inom kontrollens omfattning"],
     ],
+    paminnelse: "Kom ihåg att rengöra ventilationsdonen före avflytt.",
     kvittens: "Säljaren får protokollet via mejl och bekräftar mottagandet genom att svara. Bekräftelsen gäller att protokollet är mottaget, inte att säljaren godkänner innehållet eller tar på sig ansvar.",
     fuktpunkter: ["04", "24", "28"], // kök, badrum och extra våtrum
     steg: [
@@ -791,6 +814,7 @@ const MALLAR = {
     rum: [
     { typ: "hall", namn: "Hall och entré", start: 1, punkter: [
       ["dorr", "Lägenhetsdörr – synliga skador och stängning", "Stäng dörren och se att den går i lås. Notera skador på dörrblad, karm och tätningslist.", "bygg"],
+      ["las", "Lås och nycklar – funktion och antal", "Lås och lås upp med nyckeln och känn att låset går lätt. Räkna nycklar och taggar och jämför med föreningens uppgift. Skriv antalet som notering, till exempel ”3 nycklar och 2 taggar”. Vet du inte hur många det ska vara, skriv det.", "bygg", { ny: true }],
       ["dorrbrand", "Lägenhetsdörr – ändringar som kan påverka brandskydd", "Till exempel utbytt dörr, brevinkast, katthål eller borttagen dörrstängare.", "brand"],
       ["varnare", "Brandvarnare – finns där tillämpligt", "Notera om brandvarnare finns och var. Om du inte har testat den, skriv det.", "brand"],
       ["central", "Elcentral – yttre synligt skick, utan öppning eller mätning", "Titta bara utifrån: hel kapsling, inga brännmärken, lucka på plats. Öppna eller mät inte. Sitter den i ett annat rum, notera det här.", "el"],
@@ -803,14 +827,14 @@ const MALLAR = {
       ["flakt", "Köksfläkt – typ och synlig anslutning till husets system", "Titta efter om fläkten är en kolfilterfläkt, en spiskåpa kopplad till husets ventilation eller en fläkt med egen motor. En egen motor kopplad till husets gemensamma kanal kan störa ventilationen hos grannar. Exempel: ”Kolfilterfläkt, ej ansluten till kanal.”", "vent"],
       ["don", "Frånluft och luft mellan rum – öppet och utan synlig ändring", "Frånluftsdonet är ventilen där luften sugs ut, ofta i taket eller högt på väggen. Det ska vara öppet och får inte vara övertejpat, igensatt eller utbytt. Luften ska också kunna gå in till köket, ofta genom springan under dörren.", "vent"],
       ["varme", "Radiator, termostat och rör – synligt skick och enkel funktion", "Titta efter rost, dropp och skador, och efter spår av att en radiator är flyttad eller borttagen. Vrid försiktigt på termostaten om den verkar hel. Finns ingen radiator och inga spår av någon, välj Ej tillämplig.", "varme"],
-      ["fukt", "Diskbänksskåp – fuktspår, svällning eller lukt", "Be säljaren flytta undan så att du ser botten och bakre väggen. Titta efter missfärgning, svälld skiva och känn efter lukt. Vid misstanke behövs fuktsakkunnig.", "fukt", { fukt: 1 }],
+      ["fukt", "Diskbänksskåp – vattensäkrat, täta rörgenomföringar och inga tecken på fukt", "Be säljaren flytta undan så att du ser botten och bakre väggen. Se om botten är vattensäkrad, till exempel med ett tätt underlag med uppvikta kanter, och om det är tätt där rören går genom botten och vägg. Titta efter missfärgning, svälld skiva och känn efter lukt. Vid misstanke behövs fuktsakkunnig.", "fukt", { fukt: 1, fore: "Diskbänksskåp – fuktspår, svällning eller lukt" }],
       ["vatten", "Vattenledningar och kopplingar – synliga läckage eller skador", "Följ rören så långt du ser dem. Titta efter dropp, rost, ärg och lösa rör. Pågående läckage är Akut risk.", "va"],
       ["avlopp", "Avloppsrör och vattenlås – synliga läckage eller skador", "Titta efter dropp, fukt under vattenlåset och lösa kopplingar. Rör inget som sitter löst.", "va"],
       ["blandare", "Blandare, diskbänk och anslutningar – synlig skada eller läckage", "Titta runt blandarens fäste, kopplingarna under diskbänken och fogen mot väggen. Notera dropp, glapp och skador där vatten kan tränga ner.", "va"],
       ["disk", "Diskmaskin – anslutning, avstängning och läckageskydd", "Titta på slangarna och var de är anslutna. Kranen som stänger av vattnet ska gå att nå utan verktyg. Finns ett droppskydd under maskinen syns ett läckage fram på golvet. Finns ingen diskmaskin, välj Ej tillämplig.", "va"],
       ["kyl", "Kyl och frys med vattenanslutning – koppling och läckageskydd", "Gäller kyl eller frys med ismaskin eller vattenautomat. Finns ingen vattenanslutning, välj Ej tillämplig.", "va"],
       ["el", "Eluttag, takuttag, strömbrytare och kablar – synliga skador", "Titta efter trasiga uttag, lösa kablar, öppna dosor i taket och brända märken. Rör dem inte. Skador bedöms av elinstallationsföretag.", "el"],
-      ["fonster", "Fönster – synligt skick och enkel öppning", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns inget fönster, välj Ej tillämplig.", "bygg"],
+      ["fonster", "Fönster – synligt skick, enkel öppning och friskluftsventil", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns en friskluftsventil i eller vid fönstret, se att den är hel, går att öppna och inte är igensatt. Finns inget fönster, välj Ej tillämplig.", "bygg", { fore: "Fönster – synligt skick och enkel öppning" }],
       ["andrat", "Tecken på flyttat kök eller ändrad ledningsdragning", "Till exempel pluggade rör, lagningar i golvet eller vatten och avlopp på en annan vägg än på ursprunglig ritning.", "ombygg"],
     ] },
     { typ: "badrum", namn: "Badrum", start: 1, punkter: [
@@ -823,7 +847,7 @@ const MALLAR = {
       ["wc", "WC-stol och anslutning – synligt läckage eller instabilitet", "Titta efter vatten på golvet runt stolen, rinnande vatten i skålen och om stolen sitter löst. Finns ingen WC här, välj Ej tillämplig.", "va"],
       ["handfat", "Handfat, avlopp och vattenlås – synligt läckage", "Titta efter dropp under handfatet, lösa kopplingar och om handfatet sitter löst.", "va"],
       ["fukt", "Tecken på fukt – fläckar, avvikande lukt eller svällning", "Titta vid golvvinkel, tröskel, dörrkarm och runt rör. Känn efter lukt. Skriv exakt plats. Vid misstanke behövs fuktsakkunnig.", "fukt", { fukt: 1 }],
-      ["don", "Ventilationsdon – synlig blockering, ändring eller fläkt", "Ventilen ska vara öppen. En egen fläkt som satts in i husets kanal kan störa ventilationen i andra lägenheter.", "vent"],
+      ["don", "Ventilationsdon – synlig blockering, ändring eller fläkt", "Ventilen ska vara öppen. En egen fläkt som satts in i husets kanal kan störa ventilationen i andra lägenheter.", "vent", { paminn: true }],
       ["varme", "Radiator och handdukstork – synliga läckage och ändringar", "Titta efter rost och dropp vid kopplingar och ventiler. Skriv om torken är vattenburen eller elektrisk, och om något är flyttat eller borttaget. Finns ingen, välj Ej tillämplig.", "varme"],
       ["el", "Elinstallationer – synliga skador eller avvikande placering", "Till exempel trasiga uttag, lösa kablar eller ett uttag nära duschen. Du gör bara en synlig kontroll, en elektriker avgör om det är rätt utfört.", "el"],
       ["tvatt", "Tvättmaskin – anslutning, avstängning och läckagerisk", "Titta på slangar, kopplingar och avlopp. Notera klämda, spruckna eller lösa slangar. Kranen som stänger av vattnet ska gå att nå. Finns ingen tvättmaskin, välj Ej tillämplig.", "va"],
@@ -852,26 +876,26 @@ const MALLAR = {
       ["don", "Ventilationsdon och luft mellan rum – öppna och utan synlig ändring", "Titta efter stängda, övertejpade, övermålade eller borttagna ventiler. Luften ska kunna gå vidare till nästa rum, ofta genom springan under dörren.", "vent"],
       ["varme", "Radiator, termostat och rör – synligt skick och enkel funktion", "Titta efter rost, dropp och skador, och efter spår av att en radiator är flyttad eller borttagen. Vrid försiktigt på termostaten om den verkar hel. Finns ingen radiator och inga spår av någon, välj Ej tillämplig.", "varme"],
       ["el", "Eluttag, takuttag, strömbrytare och kablar – synliga skador", "Titta efter trasiga uttag, lösa kablar, öppna dosor i taket och brända märken. Rör dem inte. Skador bedöms av elinstallationsföretag.", "el"],
-      ["fonster", "Fönster – synligt skick och enkel öppning", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns inget fönster, välj Ej tillämplig.", "bygg"],
+      ["fonster", "Fönster – synligt skick, enkel öppning och friskluftsventil", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns en friskluftsventil i eller vid fönstret, se att den är hel, går att öppna och inte är igensatt. Finns inget fönster, välj Ej tillämplig.", "bygg", { fore: "Fönster – synligt skick och enkel öppning" }],
       ["yta", "Väggar, tak och golv – tecken på fukt eller byggnadsskada", "Till exempel missfärgning, bubblor i färgen eller större sprickor.", "fukt"],
     ] },
     { typ: "sovrum", namn: "Sovrum", start: 1, punkter: [
       ["don", "Ventilationsdon och luft mellan rum – öppna och utan synlig ändring", "Titta efter stängda, övertejpade, övermålade eller borttagna ventiler. Luften ska kunna gå vidare till nästa rum, ofta genom springan under dörren.", "vent"],
       ["varme", "Radiator, termostat och rör – synligt skick och enkel funktion", "Titta efter rost, dropp och skador, och efter spår av att en radiator är flyttad eller borttagen. Vrid försiktigt på termostaten om den verkar hel. Finns ingen radiator och inga spår av någon, välj Ej tillämplig.", "varme"],
       ["el", "Eluttag, takuttag, strömbrytare och kablar – synliga skador", "Titta efter trasiga uttag, lösa kablar, öppna dosor i taket och brända märken. Rör dem inte. Skador bedöms av elinstallationsföretag.", "el"],
-      ["fonster", "Fönster – synligt skick och enkel öppning", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns inget fönster, välj Ej tillämplig.", "bygg"],
+      ["fonster", "Fönster – synligt skick, enkel öppning och friskluftsventil", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns en friskluftsventil i eller vid fönstret, se att den är hel, går att öppna och inte är igensatt. Finns inget fönster, välj Ej tillämplig.", "bygg", { fore: "Fönster – synligt skick och enkel öppning" }],
       ["yta", "Väggar, tak och golv – tecken på fukt eller byggnadsskada", "Till exempel missfärgning, bubblor i färgen eller större sprickor.", "fukt"],
     ] },
     { typ: "ovrigt", namn: "Övrigt utrymme", start: 0, punkter: [
       ["don", "Ventilationsdon och luft mellan rum – öppna och utan synlig ändring", "Titta efter stängda, övertejpade, övermålade eller borttagna ventiler. Luften ska kunna gå vidare till nästa rum, ofta genom springan under dörren.", "vent"],
       ["varme", "Radiator, termostat och rör – synligt skick och enkel funktion", "Titta efter rost, dropp och skador, och efter spår av att en radiator är flyttad eller borttagen. Vrid försiktigt på termostaten om den verkar hel. Finns ingen radiator och inga spår av någon, välj Ej tillämplig.", "varme"],
       ["el", "Eluttag, takuttag, strömbrytare och kablar – synliga skador", "Titta efter trasiga uttag, lösa kablar, öppna dosor i taket och brända märken. Rör dem inte. Skador bedöms av elinstallationsföretag.", "el"],
-      ["fonster", "Fönster – synligt skick och enkel öppning", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns inget fönster, välj Ej tillämplig.", "bygg"],
+      ["fonster", "Fönster – synligt skick, enkel öppning och friskluftsventil", "Titta efter röta, sprickor, kondens mellan glasen och fuktspår i karmen. Öppna och stäng om det går säkert. Tvinga inget. Finns en friskluftsventil i eller vid fönstret, se att den är hel, går att öppna och inte är igensatt. Finns inget fönster, välj Ej tillämplig.", "bygg", { fore: "Fönster – synligt skick och enkel öppning" }],
       ["yta", "Väggar, tak och golv – tecken på fukt eller byggnadsskada", "Till exempel missfärgning, bubblor i färgen eller större sprickor.", "fukt"],
     ] },
     { typ: "balkong", namn: "Balkong eller uteplats", start: 1, punkter: [
       ["racke", "Balkongräcke – synligt skick, utan belastningsprov", "Titta efter rost, sprickor och lösa delar. Belasta eller ryck inte i räcket.", "bygg"],
-      ["golv", "Balkong/uteplats – synliga skador, infästningar i fasaden och avrinning", "Titta efter sprickor, rost och lösa delar, om vattnet kan rinna undan och om något är fäst i fasaden utan tillstånd. Stå på en säker plats.", "bygg"],
+      ["golv", "Balkongplatta eller uteplats – synliga skador, infästningar i fasaden och avrinning", "Titta efter sprickor, rostfläckar, synlig armering och bitar som har lossnat på balkongplattan, även på undersidan om den syns. Titta också efter lösa delar, om vattnet kan rinna undan och om något är fäst i fasaden utan tillstånd. Stå på en säker plats.", "bygg", { fore: "Balkong/uteplats – synliga skador, infästningar i fasaden och avrinning" }],
       ["inglasning", "Inglasning, markis, parabol eller fasadändring – kontroll mot tillstånd", "Sådant kräver ofta föreningens tillstånd. Exempel: ”Markis monterad, inget tillstånd uppvisat.”", "ombygg"],
     ] },
     ],
@@ -1387,13 +1411,15 @@ const Pdf = (() => {
       y += hojd;
     }
 
+    // åtgärd, ansvar och uppföljning ingår inte i överlåtelsetillsynen, men står kvar i protokoll som redan var klara
+    const plan = h.ovr || (b.status === "klar" && !b.utanPlan);
     // resultat
     const r = h.rakna(b);
     rubrik("Resultat", 45);
     text(11, "bold", r.akut ? FARG.akut : r.anm || r.iar ? FARG.anm : INK); d.text(ren(h.samlad(r)), M, y + 2); y += 8;
     Object.keys(ST).forEach((k, i) => { const x = M + i * W / Object.keys(ST).length; text(17, "bold", r[k] ? FARG[k] : DAMP); d.text(String(r[k]), x, y + 5); text(8, "normal", DAMP); d.text(ST[k].kort, x, y + 10); });
     y += 15;
-    text(9, "normal", DAMP); d.text(ren(`${r.alla} kontrollpunkter${r.saknas ? `, varav ${r.saknas} saknar status` : ""}.${h.ovr ? r.sakerhet ? ` Säkerhetsbrister: ${r.sakerhet}.` : " Inga säkerhetsbrister noterade." : b.efterkontroll ? ` Efterkontroll behövs: ${b.efterkontroll}.` : ""}`), M, y + 2); y += 5;
+    text(9, "normal", DAMP); d.text(ren(`${r.alla} kontrollpunkter${r.saknas ? `, varav ${r.saknas} saknar status` : ""}.${h.ovr ? r.sakerhet ? ` Säkerhetsbrister: ${r.sakerhet}.` : " Inga säkerhetsbrister noterade." : plan && b.efterkontroll ? ` Efterkontroll behövs: ${b.efterkontroll}.` : ""}`), M, y + 2); y += 5;
     const tillval = Object.keys(TILLVAL).filter(k => b.tillval?.[k]).map(k => TILLVAL[k]);
     if (h.ovr) stycke(`Årlig övergripande tillsyn genomförd ${b.u.datum || "(datum saknas)"} av ansvarig förvaltare${b.u.styrelse ? ` tillsammans med föreningens representant: ${b.u.styrelse}` : ". Föreningens representant är inte angiven"}.`, 9);
     else stycke(`Omfattning: okulär överlåtelsetillsyn. Beställda tillval: ${tillval.join(", ") || "inga"}.`, 9, DAMP);
@@ -1413,10 +1439,10 @@ const Pdf = (() => {
       if (!p.obs && (h.avvik(s) || s === "ejk")) lagg("Beskrivning saknas", 9, "normal", DAMP);
       if (p.sakerhet && h.avvik(s)) lagg("Säkerhetsbrist", 9, "bold", FARG.akut);
       if (p.obs) lagg((s === "ejk" ? "Orsak: " : h.ovr ? "Iakttagelse: " : h.avvik(s) ? "Avvikelse: " : "Notering: ") + p.obs, 9, "normal", INK);
-      if (p.atg) lagg("Föreslagen åtgärd: " + p.atg, 9, "normal", INK);
+      if (plan && p.atg) lagg("Föreslagen åtgärd: " + p.atg, 9, "normal", INK);
       const uppf = [p.senast && "Åtgärdas senast " + p.senast, p.efterk && "Efterkontroll: " + p.efterk, p.astatus && "Åtgärdsstatus: " + p.astatus, p.uppf].filter(Boolean).join(". ");
-      if (uppf && h.avvik(s)) lagg(uppf, 8.5, "normal", DAMP);
-      const sist = [o.namn, h.avvik(s) && p.ansv && "Preliminärt ansvar: " + p.ansv, fotoId(id) && "Foto: " + fotoId(id)].filter(Boolean).join(" · ");
+      if (plan && uppf && h.avvik(s)) lagg(uppf, 8.5, "normal", DAMP);
+      const sist = [o.namn, plan && h.avvik(s) && p.ansv && "Preliminärt ansvar: " + p.ansv, fotoId(id) && "Foto: " + fotoId(id)].filter(Boolean).join(" · ");
       if (sist) lagg(sist, 8.5, "normal", DAMP);
       const tot = rader.reduce((n, q) => n + rh(q[1]), 0) + 4;
       if (tot < SLUT - 20) plats(tot);
@@ -1429,6 +1455,8 @@ const Pdf = (() => {
     const rang = { akut: 0, anm: 1, iar: 1, vanta: 2, ejk: 3 };
     const avv = mall.omraden.flatMap(o => o.punkter.filter(p => rang[b.punkter[p[0]]?.s] !== undefined).map(p => [o, p])).sort((a, c) => rang[b.punkter[a[1][0]].s] - rang[b.punkter[c[1][0]].s]);
     if (avv.length) { rubrik(h.ovr ? "Åtgärder och ej kontrollerade punkter" : "Avvikelser och ej kontrollerade punkter", 40); if (b.uppfDatum) stycke(`Uppföljningen är uppdaterad efter att tillsynen blev klar.`, 8.5, DAMP); avv.forEach(([o, p]) => punktrad(o, p, true)); }
+
+    if (mall.paminnelse && !(b.status === "klar" && !b.utanPlan) && mall.omraden.some(o => o.punkter.some(q => q[3].paminn))) { y += 3; stycke("Påminnelse till säljaren: " + mall.paminnelse, 9.5); }
 
     // samtliga punkter: en rad per punkt i två spalter, texten om avvikelser står bara ovanför
     d.addPage(); y = 14; rubrik("Kontrollerade punkter");
@@ -1460,7 +1488,7 @@ const Pdf = (() => {
     y = Math.max(...slutY);
 
     // avgränsning och signaturer hålls ihop
-    rubrik("Omfattning och avgränsning", 45); [...mall.avgransning, ...(!h.ovr && Object.values(b.punkter).some(p => p.ansv) ? ["Angivet ansvar är preliminärt. Protokollet avgör inte vem som ska betala."] : [])].forEach(t => { stycke(t, 8); y += 1; });
+    rubrik("Omfattning och avgränsning", 45); [...mall.avgransning, ...(plan && !h.ovr && Object.values(b.punkter).some(p => p.ansv) ? ["Angivet ansvar är preliminärt. Protokollet avgör inte vem som ska betala."] : [])].forEach(t => { stycke(t, 8); y += 1; });
     if (b.invandning) { rubrik(h.ovr ? "Synpunkter från styrelsen" : "Kommentar eller invändning från säljaren"); stycke(b.invandning, 10); }
     rubrik("Signering", 62);
     const sy = y;
@@ -1547,8 +1575,10 @@ const harInnehall = p => p?.s || p?.obs || p?.foton?.length;
 const omraden = b => {
   const m = MALLAR[b.typ];
   if (b.mall !== 3) return m.omraden.map(o => ({ ...o, punkter: o.punkter.filter(([id]) => !m.tillvalspunkter[id] || b.tillval?.[m.tillvalspunkter[id]] || harInnehall(b.punkter[id])).map(([id, t, i]) => [id, t, i, { nr: id, fukt: id === "28" ? 2 : m.fuktpunkter.includes(id) ? 1 : 0 }]) }));
+  // ett protokoll som redan var klart när punkterna ändrades behåller sina punkter och texter
+  const gammal = b.status === "klar" && !b.utanPlan;
   const lista = m.rum.flatMap(r => { const rr = b.rum.filter(x => x.typ === r.typ); return rr.map((x, i) => ({ id: x.id, namn: r.namnbar && x.namn?.trim() ? `${r.namn}: ${x.namn.trim()}` : x.namn?.trim() || r.namn + (rr.length > 1 ? " " + (i + 1) : ""), mall: r })); });
-  return [...lista, { id: "over", namn: m.helheten.namn, mall: m.helheten }].map(({ id, namn, mall }, i) => ({ id, namn, punkter: mall.punkter.map(([k, t, info, kat, x], j) => [`${id}-${k}`, t, info, { ...x, kat, nr: `${i + 1}.${j + 1}` }]).filter(([pid, , , x]) => !x.tillval || b.tillval?.[x.tillval] || harInnehall(b.punkter[pid])) }));
+  return [...lista, { id: "over", namn: m.helheten.namn, mall: m.helheten }].map(({ id, namn, mall }, i) => ({ id, namn, punkter: mall.punkter.filter(p => !p[4]?.ny || !gammal).map(([k, t, info, kat, x], j) => [`${id}-${k}`, gammal && x?.fore || t, info, { ...x, kat, nr: `${i + 1}.${j + 1}` }]).filter(([pid, , , x]) => !x.tillval || b.tillval?.[x.tillval] || harInnehall(b.punkter[pid])) }));
 };
 // det som minst ska vara kontrollerat: i rumsprotokollet alla tekniska områden
 const minimum = b => b.mall !== 3 ? MALLAR[b.typ].minimum : Object.entries(MALLAR[b.typ].kategori || KATEGORI).map(([k, n]) => [n, omraden(b).flatMap(o => o.punkter.filter(p => p[3].kat === k).map(p => p[0]))]).filter(x => x[1].length);
@@ -1618,32 +1648,49 @@ dlg.addEventListener("click", e => { if ( e.target.closest("[data-stang]")) dlg.
 
 // ---------- listan ----------
 const kortHtml = b => {
-  const r = rakna(b), gjort = r.alla - r.saknas, steg = arbetsgang(b), gjorda = steg.filter(x => x.ok).length, nasta = steg.find(x => !x.ok);
-  return `<a class="kort" href="#b-${esc(b.id)}-${b.status === "klar" ? "avsluta" : nasta?.till === "kontroll" || (gjort && r.saknas) ? "kontroll" : nasta?.till || "uppgifter"}"><p class="sort">${esc(MALLAR[b.typ].namn)}</p><h3>${esc(b.u.forening || "Förening saknas")}</h3>
-    <p>${esc([b.u.adress, b.u.lgh && "lgh " + b.u.lgh].filter(Boolean).join(", ") || "Adress saknas")}</p><p class="dampad">${esc(b.u.nr)} · ${esc(b.u.datum)}</p>
-    <div class="stegrad"><div class="stegmatare" aria-hidden="true">${steg.map(x => `<i${x.ok ? ' class="ok"' : ""}></i>`).join("")}</div><p><b>${gjorda} av ${steg.length} steg klara</b>${nasta ? `<br>Nästa: ${esc(nasta.gor)}` : ""}</p></div>
-    <div class="rad"><span class="dampad">${b.status === "klar" ? "Klar" : `${gjort} av ${r.alla} punkter`}</span><span>${r.akut ? `<span class="tagg akut">${r.akut} akut</span> ` : ""}${r.anm ? `<span class="tagg anm">${r.anm} anmärkn.</span>` : ""}${r.iar ? `<span class="tagg anm">${r.iar} i år</span> ` : ""}${r.vanta ? `<span class="tagg">${r.vanta} kan vänta</span>` : ""}${b.status === "klar" && !r.fel ? '<span class="tagg ua">Utan anmärkning</span>' : ""}</span></div></a>`;
+  const r = rakna(b), klar = b.status === "klar", gjort = r.alla - r.saknas, nasta = arbetsgang(b).find(x => !x.ok), o = ovr(b);
+  const taggar = [r.akut && `<span class="tagg akut">${r.akut} akut</span>`, r.anm && `<span class="tagg anm">${r.anm} ${r.anm === 1 ? "anmärkning" : "anmärkningar"}</span>`, r.iar && `<span class="tagg anm">${r.iar} i år</span>`, r.vanta && `<span class="tagg">${r.vanta} kan vänta</span>`, klar && !r.fel && '<span class="tagg ua">Utan anmärkning</span>'].filter(Boolean).join(" ");
+  return `<a class="kort" href="#b-${esc(b.id)}-${klar ? "avsluta" : nasta?.till === "kontroll" || (gjort && r.saknas) ? "kontroll" : nasta?.till || "uppgifter"}">
+    <div><h3>${esc([b.u.forening || "Förening saknas", !o && b.u.lgh && "lgh " + b.u.lgh].filter(Boolean).join(", "))}</h3><p class="dampad">${esc([b.u.adress, b.u.datum].filter(Boolean).join(" · "))}</p></div>
+    <p class="nasta">${nasta ? `<small>Nästa steg</small>${esc(nasta.gor)}` : "Allt är klart"}${!klar && gjort && r.saknas ? `<small>${gjort} av ${r.alla} punkter kontrollerade</small>` : ""}</p>
+    ${taggar ? `<p class="taggar">${taggar}</p>` : ""}</a>`;
 };
-let sok = "";
+// startsidan visar en sort i taget. "sort" följer med den tillsyn man senast hade öppen.
+const SORTER = {
+  avflyttning: { id: "ny", flik: "Överlåtelse", text: "En lägenhet inför försäljning, på uppdrag av föreningen.", knapp: "Ny överlåtelsetillsyn", metod: "#metod" },
+  overgripande: { id: "nyovr", flik: "Övergripande", text: "Hela fastigheten, en gång per år tillsammans med styrelsen.", knapp: "Ny övergripande tillsyn", metod: "#metod-overgripande" },
+};
+let sok = "", sort = "avflyttning", klaraOppen = false;
 const ritaLista = async () => {
   const alla = (await Lagring.lista()).map(uppdateraMall).sort((a, b) => b.andrad - a.andrad);
   const visa = () => {
-    const q = sok.toLowerCase(), t = alla.filter(b => !q || [MALLAR[b.typ].namn, ...Object.values(b.u)].join(" ").toLowerCase().includes(q));
+    const q = sok.toLowerCase(), traff = alla.filter(b => !q || Object.values(b.u).join(" ").toLowerCase().includes(q)), t = traff.filter(b => b.typ === sort);
     const p = t.filter(b => b.status !== "klar"), klara = t.filter(b => b.status === "klar"), f = klara.filter(b => arbetsgang(b).some(x => !x.ok)), k = klara.filter(b => !f.includes(b));
-    $("#listor").innerHTML = !alla.length ? `<div class="tom">Här samlas dina tillsyner. Välj sort ovan för att börja.</div>` : !t.length ? `<div class="tom">Ingen tillsyn matchar sökningen.</div>` :
-      (p.length ? `<section class="grupp"><h2>Pågående</h2><div class="lista">${p.map(kortHtml).join("")}</div></section>` : "") + (f.length ? `<section class="grupp"><h2>Att följa upp</h2><div class="lista">${f.map(kortHtml).join("")}</div></section>` : "") + (k.length ? `<section class="grupp"><h2>Klara</h2><div class="lista">${k.map(kortHtml).join("")}</div></section>` : "");
+    const andra = Object.keys(SORTER).find(x => x !== sort), dar = traff.length - t.length;
+    const grupp = (namn, l) => l.length ? `<section class="grupp"><h2>${namn}</h2><div class="lista">${l.map(kortHtml).join("")}</div></section>` : "";
+    $("#listor").innerHTML = t.length ? grupp("Pågående", p) + grupp("Protokollet är klart, något återstår", f) + (k.length ? `<details class="grupp avslutade"${klaraOppen || q || !(p.length + f.length) ? " open" : ""}><summary><h2>Avslutade (${k.length})</h2></summary><div class="lista">${k.map(kortHtml).join("")}</div></details>` : "")
+      : `<div class="tom">${q ? "Ingen tillsyn här matchar sökningen." : "Här samlas dina tillsyner av den här sorten."}${q && dar ? ` <button class="lank" data-sort="${andra}">Visa ${dar} ${dar === 1 ? "träff" : "träffar"} under ${SORTER[andra].flik}</button>` : ""}</div>`;
+    $(".avslutade")?.addEventListener("toggle", e => { if (!q) klaraOppen = e.target.open; });
+    for (const e of vy.querySelectorAll("#listor [data-sort]")) e.onclick = () => bytSort(e.dataset.sort);
   };
-  vy.innerHTML = `<section class="hero"><div><h1>Tillsyner</h1><p>Gå igenom lägenheten eller fastigheten, fotografera på plats och få protokollet klart innan du lämnar.</p><div class="nysort"><div><button class="btn guld" id="ny" data-ny="avflyttning">Ny överlåtelsetillsyn</button><small>En lägenhet inför försäljning</small></div><div><button class="btn guld" id="nyovr" data-ny="overgripande">Ny övergripande tillsyn</button><small>Fastigheten, en gång per år med styrelsen</small></div></div></div></section>
-    <div class="sida">${alla.length > 3 ? `<label class="f" style="margin-bottom:28px">Sök förening, adress eller namn<input id="sok" type="search" value="${esc(sok)}"></label>` : ""}<div id="listor"></div><p class="metodrad">${metodLank("#metod", false, "Metod för överlåtelsetillsyn")}${metodLank("#metod-overgripande", false, "Metod för övergripande tillsyn")}</p></div>`;
-  visa();
-  $("#sok")?.addEventListener("input", e => { sok = e.target.value; visa(); });
-  for (const k of vy.querySelectorAll("[data-ny]")) k.onclick = () => {
-    const typ = k.dataset.ny; k.disabled = true;
-    const ar = String(new Date().getFullYear()), max = Math.max(0, ...alla.map(b => +(b.u.nr || "").match(new RegExp(`^${ar}-(\\d+)$`))?.[1] || 0));
-    bes = { id: nytt(), typ, mall: 3, rum: nyaRum(typ), status: "pagar", skapad: Date.now(), andrad: 0, u: { nr: `${ar}-${String(max + 1).padStart(3, "0")}`, datum: idag(), kontrollant: alla.find(b => b.typ === typ)?.u.kontrollant || "N2 Fastighetsservice och Förvaltning AB" }, punkter: {}, omraden: {}, sign: {}, ...(typ === "overgripande" ? { tid: {} } : { tid: { pris: "" }, order_id: "", pris: "TEK" }) };
-    // sparas först när något fylls i, så ett feltryck på Ny lämnar inget efter sig
-    location.hash = `b-${bes.id}-uppgifter`;
+  const bytSort = k => { sort = k; rita(); $(`.sorter [data-sort="${k}"]`).focus({ preventScroll: true }); };
+  const rita = () => {
+    const s = SORTER[sort], antal = k => alla.filter(b => b.typ === k).length;
+    vy.innerHTML = `<section class="hero start"><div><h1>Tillsyner</h1><nav class="sorter" aria-label="Sort av tillsyn">${Object.entries(SORTER).map(([k, x]) => `<button data-sort="${k}"${k === sort ? ' aria-current="true"' : ""}>${x.flik}${antal(k) ? ` <span>${antal(k)}</span>` : ""}</button>`).join("")}</nav></div></section>
+      <div class="sida"><div class="sortrad"><div><h2>${esc(MALLAR[sort].namn)}</h2><p class="dampad">${s.text}</p></div><button class="btn guld" id="${s.id}" data-ny="${sort}">${s.knapp}</button></div>
+      ${alla.length > 3 ? `<label class="f sokrad">Sök förening, adress eller namn<input id="sok" type="search" value="${esc(sok)}"></label>` : ""}<div id="listor"></div><p class="metodrad">${metodLank(s.metod, false, "Så går tillsynen till")}</p></div>`;
+    for (const e of vy.querySelectorAll(".sorter [data-sort]")) e.onclick = () => bytSort(e.dataset.sort);
+    visa();
+    $("#sok")?.addEventListener("input", e => { sok = e.target.value; visa(); });
+    for (const k of vy.querySelectorAll("[data-ny]")) k.onclick = () => {
+      const typ = k.dataset.ny; k.disabled = true;
+      const ar = String(new Date().getFullYear()), max = Math.max(0, ...alla.map(b => +(b.u.nr || "").match(new RegExp(`^${ar}-(\\d+)$`))?.[1] || 0));
+      bes = { id: nytt(), typ, mall: 3, rum: nyaRum(typ), status: "pagar", skapad: Date.now(), andrad: 0, u: { nr: `${ar}-${String(max + 1).padStart(3, "0")}`, datum: idag(), kontrollant: alla.find(b => b.typ === typ)?.u.kontrollant || "N2 Fastighetsservice och Förvaltning AB" }, punkter: {}, omraden: {}, sign: {}, ...(typ === "overgripande" ? { tid: {} } : { tid: { pris: "" }, order_id: "", pris: "TEK" }) };
+      // sparas först när något fylls i, så ett feltryck på Ny lämnar inget efter sig
+      location.hash = `b-${bes.id}-uppgifter`;
+    };
   };
+  rita();
 };
 
 // ---------- besiktning ----------
@@ -1732,7 +1779,7 @@ const ritaUppgifter = async () => {
     <div class="falt">${foreningHtml()}${falten(bes).slice(1).map(faltHtml).join("")}</div>
     ${last() ? "" : ovr() ? `<h3 class="rumrubrik">Före rundvandringen</h3><p class="dampad">Föreslå en tid för styrelsen och be om nycklar och underlag i samma mejl.</p><button class="btn" id="begar">Boka tid med styrelsen</button>` : `<h3 class="rumrubrik">Före besöket</h3><p class="dampad">Be säljaren om tillträde, föreslå en tid och be om tillstånd, våtrumsintyg och annan dokumentation i samma mejl. Skriv sedan vad du har fått i ”Tillgängligt underlag”.</p><button class="btn" id="begar">Boka tid och be om underlag</button>`}
     ${bes.mall === 3 ? `<div id="rumval">${rumvalHtml()}</div>` : ""}
-    ${ovr() ? "" : `<fieldset class="tillval"${av()}><legend>Beställda tillval</legend><p class="dampad">Den okulära tillsynen ingår alltid. Kryssa bara i det som föreningen har beställt utöver den.</p>${Object.entries(TILLVAL).map(([k, n]) => `<label><input type="checkbox" data-tillval="${k}"${bes.tillval?.[k] ? " checked" : ""}> ${n}</label>`).join("")}</fieldset>`}
+    ${ovr() ? "" : `<fieldset class="tillval"${av()}><legend>Beställda tillval</legend><p class="dampad">Den okulära tillsynen ingår alltid. Kryssa bara i det som föreningen har beställt utöver den.</p>${Object.entries(TILLVAL).filter(([k]) => k !== "nycklar" || bes.tillval?.nycklar).map(([k, n]) => `<label><input type="checkbox" data-tillval="${k}"${bes.tillval?.[k] ? " checked" : ""}> ${n}</label>`).join("")}</fieldset>`}
     <div class="rad" style="margin-top:24px"><a class="btn guld" href="#b-${bes.id}-kontroll">Till kontrollen</a><button class="btn fara" id="tabort">Ta bort tillsynen</button></div></div>`;
   if ($("#begar")) $("#begar").onclick = () => mejla(!ovr(), true);
   $("#tabort").onclick = () => !bes.andrad ? location.hash = "start" : fraga("Ta bort tillsynen?", "Alla uppgifter och foton i den försvinner och går inte att få tillbaka.", "Ta bort", async () => { clearTimeout(sparTimer); sparTimer = null; await Lagring.taBort(bes); bes = null; location.hash = "start"; }, true);
@@ -1753,6 +1800,8 @@ const uppfoljningHtml = (id, p) => `<details class="uppf"${last() || p.senast ||
 const oppnade = new Set();
 const arIhop = (p, x) => ["ua", "ejt"].includes(p.s) && !p.obs && !p.oppen && !(x.fukt && (bes.tillval?.fukt || p.fukt));
 const ihopHtml = ([id, text, , x], p) => { const [namn, ...rest] = text.split(" – "); return `<article class="punkt ihop" id="p${id}"><button data-oppna="${id}" aria-expanded="false"><small>${x.nr}</small><span><b>${esc(namn)}</b>${rest.length ? `<em>${esc(rest.join(" – "))}</em>` : ""}</span><span class="tagg ${p.s}">${statusar()[p.s].kort}</span></button>${fotonHtml(id, p.foton)}</article>`; };
+// åtgärd, ansvar och uppföljning ingår inte i överlåtelsetillsynen. Klara protokoll som redan har det ifyllt ändras inte.
+const visaPlan = v => ovr() || (last() && !bes.utanPlan && !!v);
 const UPPF = ["senast", "efterk", "astatus", "uppf"];
 const punktHtml = ([id, text, info, x]) => {
   const p = bes.punkter[id] || {}, i = text.indexOf(" – "), avvik = arAvvik(p.s), oppen = avvik || p.s === "ejk" || p.obs || p.oppen;
@@ -1761,10 +1810,11 @@ const punktHtml = ([id, text, info, x]) => {
   return `<article class="punkt" id="p${id}"><div class="rubrik"><div><b class="${info ? "medinfo" : ""}"><small>${x.nr}</small>${esc(i < 0 ? text : text.slice(0, i))}${info ? infoKnapp("p" + id, text) : ""}</b>${i < 0 ? "" : `<span>${esc(text[i + 3].toUpperCase() + text.slice(i + 4))}</span>`}</div>
     ${last() ? "" : `<div class="ikoner"><button class="ikon" data-valj="${id}" aria-label="Välj bilder till punkt ${x.nr}">${ikon.bild}</button><button class="ikon kam" data-kam="${id}" aria-label="Fotografera punkt ${x.nr}">${ikon.kamera}</button></div>`}</div>
     ${info ? infoText("p" + id, info) : ""}
+    ${x.paminn && !last() ? `<p class="dampad paminn"><b>Påminnelse till säljaren:</b> ${esc(mall().paminnelse)} Står automatiskt i protokollet och i mejlet till säljaren.</p>` : ""}
     <div class="val${ovr() ? " prio" : ""}" role="group" aria-label="Status för punkt ${x.nr}">${Object.entries(statusar()).map(([k, s]) => `<button data-p="${id}" data-s="${k}" aria-pressed="${p.s === k}"${av()}>${s.kort}</button>`).join("")}</div>
     ${fotonHtml(id, p.foton)}
     ${x.fukt && (bes.tillval?.fukt || p.fukt) ? fuktHtml(id, p) : ""}
-    ${oppen ? `<div class="falt">${falt("obs", p.s === "ejk" ? "Orsak till att punkten inte kontrollerades" : ovr() ? "Iakttagelse / plats" : avvik ? "Konstaterad avvikelse och plats" : "Notering", true)}${avvik ? (ovr() || p.atg ? falt("atg", "Föreslagen åtgärd", true) : "") + (ovr() ? `<label class="hel sakerhet"><input type="checkbox" data-sakerhet="${id}"${p.sakerhet ? " checked" : ""}${av()}> Säkerhetsbrist</label>` : !p.ansv ? "" : `${medInfo("ansv-" + id, "Preliminärt ansvar", "Din första bedömning av vem som ska åtgärda felet. Föreningens stadgar avgör. Är du osäker, välj Utreds.", `<select id="ansv-${id}" data-p="${id}" data-k="ansv"${av()}>${val(ANSVAR, p.ansv)}</select>`)}`) : ""}</div>${avvik && (ovr() || UPPF.some(k => p[k])) ? uppfoljningHtml(id, p) : ""}` : last() ? "" : `<button class="lank" data-notera="${id}">Lägg till notering</button>`}</article>`;
+    ${oppen ? `<div class="falt">${falt("obs", p.s === "ejk" ? "Orsak till att punkten inte kontrollerades" : ovr() ? "Iakttagelse / plats" : avvik ? "Konstaterad avvikelse och plats" : "Notering", true)}${avvik ? (visaPlan(p.atg) ? falt("atg", "Föreslagen åtgärd", true) : "") + (ovr() ? `<label class="hel sakerhet"><input type="checkbox" data-sakerhet="${id}"${p.sakerhet ? " checked" : ""}${av()}> Säkerhetsbrist</label>` : !visaPlan(p.ansv) ? "" : `${medInfo("ansv-" + id, "Preliminärt ansvar", "Din första bedömning av vem som ska åtgärda felet. Föreningens stadgar avgör. Är du osäker, välj Utreds.", `<select id="ansv-${id}" data-p="${id}" data-k="ansv"${av()}>${val(ANSVAR, p.ansv)}</select>`)}`) : ""}</div>${avvik && visaPlan(UPPF.some(k => p[k])) ? uppfoljningHtml(id, p) : ""}` : last() ? "" : `<button class="lank" data-notera="${id}">Lägg till notering</button>`}</article>`;
 };
 // kvar = saknar status eller den beskrivning som krävs
 const arKvar = id => { const p = bes.punkter[id]; return !p?.s || (behoverText(p.s) && !p.obs?.trim()); };
@@ -1889,9 +1939,9 @@ const ritaAvsluta = async () => {
     ${r.sakerhet ? `<p class="antalbrist"><b>${r.sakerhet} ${r.sakerhet === 1 ? "säkerhetsbrist" : "säkerhetsbrister"}</b></p>` : ""}<div class="siffror${ovr() ? " sex" : ""}">${Object.entries(statusar()).map(([k, s]) => `<div class="${r[k] ? k : ""}"><strong>${r[k]}</strong>${s.kort}</div>`).join("")}</div>
     ${b.length && !last() ? `<div class="saknas"><b>Kvar att fylla i</b><ul>${b.slice(0, 12).join("")}</ul>${b.length > 12 ? `<p style="margin:8px 0 0">och ${b.length - 12} till</p>` : ""}</div>` : ""}
     ${minimumHtml()}
-    ${avv.length ? `<h3>${ovr() ? "Att följa upp" : "Avvikelser och ej kontrollerade punkter"}</h3><ul class="avv">${avv.map(([o, [id, t], p]) => `<li><a href="#b-${bes.id}-kontroll-${o.id}"><span class="tagg ${p.s}">${statusar()[p.s].kort}</span><div><p><b>${bes.mall === 3 ? esc(o.namn) + ": " : ""}${esc(t)}</b></p><p class="dampad">${esc([p.sakerhet && arAvvik(p.s) && "Säkerhetsbrist", p.obs, p.atg, p.ansv && p.s !== "ejk" && "Ansvar: " + p.ansv, p.s !== "ejk" && p.senast && "Senast " + p.senast, p.s !== "ejk" && p.astatus, p.foton?.length && p.foton.length + " foto"].filter(Boolean).join(" · "))}</p></div></a></li>`).join("")}</ul>` : ""}
+    ${avv.length ? `<h3>${ovr() ? "Att följa upp" : "Avvikelser och ej kontrollerade punkter"}</h3><ul class="avv">${avv.map(([o, [id, t], p]) => `<li><a href="#b-${bes.id}-kontroll-${o.id}"><span class="tagg ${p.s}">${statusar()[p.s].kort}</span><div><p><b>${bes.mall === 3 ? esc(o.namn) + ": " : ""}${esc(t)}</b></p><p class="dampad">${esc([p.sakerhet && arAvvik(p.s) && "Säkerhetsbrist", p.obs, visaPlan(p.atg) && p.atg, visaPlan(p.ansv) && p.s !== "ejk" && "Ansvar: " + p.ansv, p.s !== "ejk" && visaPlan(p.senast) && p.senast && "Senast " + p.senast, p.s !== "ejk" && visaPlan(p.astatus) && p.astatus, p.foton?.length && p.foton.length + " foto"].filter(Boolean).join(" · "))}</p></div></a></li>`).join("")}</ul>` : ""}
     <div class="falt">${r.akut || bes.underrattad ? `<label class="f hel">${ovr() ? "Akut: när och hur är styrelsen underrättad?" : "Akut risk: när och hur är beställaren underrättad?"}<input data-r="underrattad" value="${esc(bes.underrattad)}" placeholder="T.ex. ringde ordföranden 27 december kl. 14"${av()}></label>` : ""}<label class="f hel">${ovr() ? "Sammanfattning och uppföljning" : "Sammanfattning"}<textarea data-r="sammanfattning" rows="4"${av()}>${esc(bes.sammanfattning)}</textarea></label>
-      ${ovr() ? `<label class="f hel">Synpunkter från styrelsen<textarea data-r="invandning" rows="2"${av()}>${esc(bes.invandning)}</textarea></label>` : !bes.efterkontroll ? "" : medInfo("f-efter", "Efterkontroll behövs?", "Välj Ja om någon behöver komma tillbaka och kontrollera att en anmärkning är åtgärdad, helst före tillträdet.", `<select id="f-efter" data-r="efterkontroll"${av()}>${val(EFTERKONTROLL, bes.efterkontroll)}</select>`)}</div>
+      ${ovr() ? `<label class="f hel">Synpunkter från styrelsen<textarea data-r="invandning" rows="2"${av()}>${esc(bes.invandning)}</textarea></label>` : !visaPlan(bes.efterkontroll) ? "" : medInfo("f-efter", "Efterkontroll behövs?", "Välj Ja om någon behöver komma tillbaka och kontrollera att en anmärkning är åtgärdad, helst före tillträdet.", `<select id="f-efter" data-r="efterkontroll"${av()}>${val(EFTERKONTROLL, bes.efterkontroll)}</select>`)}</div>
     <div class="ruta"><h2>Signering</h2><div class="sign">${signHtml("kontrollant", ovr() ? "Ansvarig förvaltare" : "Teknisk förvaltare")}</div></div>
     ${ovr() ? arsHtml() : `<div class="ruta"><h2>Order och pris</h2><p class="dampad" style="margin-top:12px">Bara för er på N2. Kommer inte med i protokollet.</p><div class="falt">${foreningHtml()}${orderHtml()}<div class="hel">${orderPlats()}</div>
       <label class="f">Fast pris exkl. moms (kr)<input type="number" inputmode="decimal" step="any" min="0" max="1000000" data-t="pris" value="${esc(bes.tid.pris ?? "")}"></label>${bes.tid.pris === undefined && +bes.tid.timmar ? `<p class="dampad hel">Tidigare ifyllt: ${tal(bes.tid.timmar)} tim. Fyller du i ett fast pris ersätter det timmarna på ordern.</p>` : ""}</div>
@@ -1908,7 +1958,7 @@ const ritaAvsluta = async () => {
   if ($("#mejlSaljare")) $("#mejlSaljare").onclick = () => mejla(true);
   const skicka = async () => { bes.n2 = "vantar"; bes.n2fel = ""; if (KONFIG.prov) ovr() ? provAr() : provOrder(); await spara(true); };
   if ($("#tidknapp")) $("#tidknapp").onclick = async () => { if (!ovr() && !prisOk()) return; await skicka(); visa(false); };
-  const avsluta = async () => { bes.status = "klar"; bes.u.upprattat ||= idag(); await skicka(); visa(); toast("Tillsynen är klar och låst."); };
+  const avsluta = async () => { bes.utanPlan = true; bes.status = "klar"; bes.u.upprattat ||= idag(); await skicka(); visa(); toast("Tillsynen är klar och låst."); };
   if ($("#klar")) $("#klar").onclick = () => {
     if (!bes.u.forening?.trim()) { $("#forening").scrollIntoView({ block: "center" }); toast(ovr() ? "Välj förening, så bockas rätt checklista av." : "Välj förening under Order och pris, så hamnar ordern rätt."); return; }
     const luckor = mall().omraden.flatMap(kvarI).length;
@@ -1984,6 +2034,8 @@ const laddaNer = async (knapp, klar) => {
 const SALJARMEJL = `Hej,
 
 Bifogat finner du protokollet från genomförd överlåtelsetillsyn av din bostadsrätt.
+
+Kom ihåg att rengöra ventilationsdonen före avflytt.
 
 Vi ber dig vänligen bekräfta mottagandet genom att svara på detta mejl.
 
@@ -2181,7 +2233,7 @@ const visa = async (topp = true) => {
   await spola();
   const m = location.hash.match(/^#b-([a-z0-9]+)-(uppgifter|kontroll|avsluta)(?:-([a-z0-9-]+))?$/);
   visade = location.hash;
-  if (/^#metod(-overgripande)?$/.test(location.hash)) { bes = null; vy.innerHTML = `<div class="sida smal">${metodHtml(MALLAR[location.hash === "#metod" ? "avflyttning" : "overgripande"])}<p><a class="btn" href="#start">Till listan</a></p></div>`; }
+  if (/^#metod(-overgripande)?$/.test(location.hash)) { bes = null; sort = location.hash === "#metod" ? "avflyttning" : "overgripande"; vy.innerHTML = `<div class="sida smal">${metodHtml(MALLAR[location.hash === "#metod" ? "avflyttning" : "overgripande"])}<p><a class="btn" href="#start">Till listan</a></p></div>`; }
   else if (!m) { bes = null; await ritaLista(); }
   else {
     if (bes?.id !== m[1]) bes = uppdateraMall(await Lagring.hamta(m[1]));

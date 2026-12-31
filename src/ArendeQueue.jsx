@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { todayISO, fmtDate } from "./datum.js";
 import { sorteraTidrader, harFaktureradTid, mejladText } from "./underlag.js";
 import { S } from "./utseende.js";
@@ -29,9 +29,8 @@ export function KallaRad({ order }) {
   );
 }
 
-export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder, emptyText, state, scopedProps, billing, notify, oppnaId, onOppnad }) {
+export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder, emptyText, state, scopedProps, billing, notify, openOrderId, openBasisId, onOppnaOrder, onOppnaUnderlag, onTillbaka }) {
   const [showForm, setShowForm] = useState(false);
-  const [openOrderId, setOpenOrderId] = useState(null);
   // Vilka orderkort som är utfällda i listan (kompakt vy, som Ärenden-fliken).
   const [expandedRows, setExpandedRows] = useState(() => new Set());
   const toggleRow = (id) =>
@@ -42,22 +41,11 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
     });
   // Hanterade ordrar är dolda som standard och fälls ut aktivt.
   const [showHandled, setShowHandled] = useState(false);
-  const [printingBasis, setPrintingBasis] = useState(null);
   const [sortBy, setSortBy] = useState("datum-senaste");
   const [filterCategory, setFilterCategory] = useState("alla");
   const [filterProperty, setFilterProperty] = useState("alla");
   const [filterOpen, setFilterOpen] = useState(false);
   const filterActive = filterCategory !== "alla" || filterProperty !== "alla";
-
-  // Öppna ordern som valdes i sökningen.
-  useEffect(() => {
-    if (!oppnaId) return;
-    setPrintingBasis(null);
-    setFilterCategory("alla");
-    setFilterProperty("alla");
-    setOpenOrderId(oppnaId);
-    onOppnad();
-  }, [oppnaId]);
 
   const ids = new Set(scopedProps.map((p) => p.id));
   const showPropertyTag = scopedProps.length > 1;
@@ -80,19 +68,21 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
     setShowForm(false);
   };
 
-  const openOrder = openOrderId ? filteredAll.find((o) => o.id === openOrderId) : null;
+  const openOrder = openOrderId ? allOrdersForType.find((o) => o.id === openOrderId) : null;
 
-  if (printingBasis && invoiceBasis.some((b) => b.id === printingBasis.basis.id)) {
+  const openBasis = openOrder && openBasisId ? invoiceBasis.find((b) => b.id === openBasisId && b.orderId === openOrder.id) : null;
+
+  if (openBasis) {
     return (
       <PrintableBasis
-        basis={printingBasis.basis}
-        order={printingBasis.order}
-        propertyName={propName(printingBasis.order.propertyId)}
-        propertyAddress={propAddress(printingBasis.order.propertyId)}
-        entries={printingBasis.entries}
-        onClose={() => setPrintingBasis(null)}
-        mejlad={mejladText(invoiceBasis.find((b) => b.id === printingBasis.basis.id))}
-        onSent={() => billing.loggaMejl(printingBasis.basis.id)}
+        basis={openBasis}
+        order={openOrder}
+        propertyName={propName(openOrder.propertyId)}
+        propertyAddress={propAddress(openOrder.propertyId)}
+        entries={billing.entriesFor(openOrder.id).filter((e) => (openBasis.entryIds || []).includes(e.id))}
+        onClose={() => onTillbaka()}
+        mejlad={mejladText(openBasis)}
+        onSent={() => billing.loggaMejl(openBasis.id)}
         notify={notify}
       />
     );
@@ -119,7 +109,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
         timRader={billing.unbilledTimRader(openOrder)}
         bilRader={billing.unbilledBilRader(openOrder)}
         onUpdateBillCount={canStillEdit ? (count) => billing.updateBillCount(openOrder, count) : undefined}
-        onBack={() => setOpenOrderId(null)}
+        onBack={() => onTillbaka()}
         onAddEntry={(payload) => billing.addTimeEntry(openOrder, payload)}
         onUpdateEntry={billing.updateTimeEntry}
         onRemoveEntry={billing.removeTimeEntry}
@@ -132,7 +122,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
           canStillEdit
             ? () => {
                 billing.setOrderStatus(openOrder, "Klar");
-                setOpenOrderId(null);
+                onTillbaka(true);
               }
             : undefined
         }
@@ -140,7 +130,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
           canStillEdit
             ? (reason) => {
                 billing.cancelOrder(openOrder, reason);
-                setOpenOrderId(null);
+                onTillbaka(true);
               }
             : undefined
         }
@@ -150,7 +140,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
             : undefined
         }
         onCreateBasis={(...args) => billing.createBasis(openOrder, ...args)}
-        onPrintBasis={(basis) => setPrintingBasis({ basis, order: openOrder, entries: billing.entriesFor(openOrder.id).filter((e) => (basis.entryIds || []).includes(e.id)) })}
+        onPrintBasis={(basis) => onOppnaUnderlag(basis.id)}
       />
     );
   }
@@ -229,7 +219,7 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
             </div>
 
             <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-              <button style={S.stampBtn} className="fk-btn" onClick={() => setOpenOrderId(o.id)}>
+              <button style={S.stampBtn} className="fk-btn" onClick={() => onOppnaOrder(o.id)}>
                 {o.cancelled || o.status === "Klar" ? "Visa" : "Öppna"}
               </button>
               {!o.cancelled && o.status !== "Klar" && (

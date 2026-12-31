@@ -1,12 +1,20 @@
 import { S } from "./utseende.js";
 import { savedText } from "./gemensamt.jsx";
 
-export function Header({ properties, organizations, propertyId, setPropertyId, onAddNew, userEmail, onLogout, saving, lastSavedAt }) {
+export function Header({ properties, organizations, propertyId, setPropertyId, onAddNew, onHem, userEmail, onLogout, saving, lastSavedAt }) {
   const savedLabel = savedText(saving, lastSavedAt, "föreningsjournal");
   return (
     <header style={S.header}>
       <div style={S.headerLeft}>
-        <img src="/n2-logo-full-white.png" alt="N2 Fastighetsservice och Förvaltning AB" style={S.headerLogo} />
+        <button
+          type="button"
+          onClick={onHem}
+          className="fk-btn"
+          aria-label="N2, till översikten för alla föreningar"
+          style={{ display: "flex", background: "transparent", border: "none", padding: 0 }}
+        >
+          <img src="/n2-logo-full-white.png" alt="" style={S.headerLogo} />
+        </button>
         <div style={S.subtitle}>{savedLabel}</div>
       </div>
       <div style={S.headerRight}>

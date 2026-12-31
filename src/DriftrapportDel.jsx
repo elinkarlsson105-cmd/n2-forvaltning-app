@@ -34,7 +34,7 @@ export function usePath() {
 }
 
 // Startsidan listar föreningarna. Väljer man en öppnas dess driftrapporter.
-export function DriftrapportDel({ state, setState, sub, goTo, actor, notify, saving, lastSavedAt, error, retry, toast }) {
+export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, notify, saving, lastSavedAt, error, retry, toast }) {
   const organizations = state.organizations || [];
   const [orgId, view] = sub.split("/");
   const org = organizations.find((o) => o.id === orgId) || null;
@@ -71,7 +71,7 @@ export function DriftrapportDel({ state, setState, sub, goTo, actor, notify, sav
         </div>
         {org && <span className="fk-del-namn fk-del-rad" aria-hidden="true">Driftrapport</span>}
         <nav style={S.ownNav}>
-          <a {...link("/")} style={S.ownNavLink}>N2-appen</a>
+          <a {...link(n2Adress)} style={S.ownNavLink}>N2-appen</a>
           <button type="button" onClick={loggaUt} style={S.logoutBtn} className="fk-btn">
             Logga ut
           </button>

@@ -8,7 +8,8 @@ import { FONT_IMPORT, GLOBAL_CSS, S } from "./utseende.js";
 import { Modal } from "./gemensamt.jsx";
 import { Header } from "./Header.jsx";
 import { loggaUt, LoggaUtRuta } from "./Utloggning.jsx";
-import { harHalvskrivet, varnaVidStangning } from "./halvskrivet.js";
+import { varnaVidStangning } from "./halvskrivet.js";
+import { useVy } from "./vy.js";
 import { OsparatRuta } from "./OsparatRuta.jsx";
 import { LoginScreen } from "./LoginScreen.jsx";
 import { PublicFelanmalanForm } from "./PublicFelanmalan.jsx";
@@ -79,18 +80,30 @@ function detectStandalone() {
 
 function AuthenticatedApp({ session }) {
   const { state, setState, loading, loadError, reload, saving, error, retry, lastSavedAt, osparat, sparaOsparat, slangOsparat } = useAppState(session.user.id);
-  const [propertyId, setPropertyId] = useState("all");
+  const { vy, adress, visa, tillbaka, fraga, stangFraga } = useVy();
+  const propertyId = vy.forening;
+  const tab = vy.flik;
   const actorName = session.user.email;
-  const [tab, setTabNu] = useState("oversikt");
-  // Flikar med något halvskrivet ligger kvar dolda när man byter flik.
-  const [kvarFlikar, setKvarFlikar] = useState(() => new Set());
-  const setTab = (id) => {
-    if (id === tab) return;
-    const halvskrivet = harHalvskrivet(document.querySelector(`[data-flik="${tab}"]`));
-    setKvarFlikar((k) => new Set([...k].filter((x) => x !== tab).concat(halvskrivet ? tab : [])));
-    setTabNu(id);
+  const setTab = (id) => id !== tab && visa({ flik: id });
+  // Byter man förening stängs en order som hör till en annan förening.
+  const setPropertyId = (id) => {
+    const order = vy.order && (state.billableOrders || []).find((o) => o.id === vy.order);
+    const orgId = order && state.properties.find((p) => p.id === order.propertyId)?.orgId;
+    visa({ forening: id, ...(vy.order && id !== "all" && id !== `org:${orgId}` ? { order: null, underlag: null } : {}) });
   };
-  // Det som valdes i sökningen. Fliken öppnar det och nollställer sedan värdet.
+  // Vilken order och vilket underlag en flik visar.
+  const orderIFlik = (flik) => {
+    const { order, underlag } = (tab === flik ? vy : vy.kvar[flik]) || {};
+    return {
+      openOrderId: order || null,
+      openBasisId: underlag || null,
+      onOppnaOrder: (id) => visa({ order: id, underlag: null }),
+      onOppnaUnderlag: (id) => visa({ underlag: id }),
+      onTillbaka: tillbaka,
+    };
+  };
+  // Ärendet eller checklistan som valdes i sökningen eller översikten. Fliken rullar fram
+  // till det och nollställer sedan värdet.
   const [oppna, setOppna] = useState(null); // null | { flik, id }
   const oppnaIFlik = (flik) => ({ oppnaId: oppna?.flik === flik ? oppna.id : null, onOppnad: () => setOppna(null) });
   // Standalone-läget avgörs vid start och styr om navigeringen visas som
@@ -133,7 +146,7 @@ function AuthenticatedApp({ session }) {
       ? (state.organizations || []).some((o) => o.id === orgId)
       : state.properties.some((p) => p.id === propertyId);
     if (!stillExists) {
-      setPropertyId("all");
+      visa({ forening: "all", order: null, underlag: null }, { ersatt: true });
     }
   }, [state, propertyId]);
 
@@ -274,22 +287,21 @@ function AuthenticatedApp({ session }) {
 
   const oppnaTraff = ({ flik, id, propertyId: pid }) => {
     // Är en annan förening vald byts den till träffens.
-    if (!scopedProps.some((p) => p.id === pid)) {
-      const orgId = properties.find((p) => p.id === pid)?.orgId;
-      setPropertyId(orgId ? `org:${orgId}` : "all");
-    }
-    setOppna({ flik, id });
-    setTab(flik);
+    const orgId = properties.find((p) => p.id === pid)?.orgId;
+    const forening = scopedProps.some((p) => p.id === pid) ? propertyId : orgId ? `org:${orgId}` : "all";
+    if (flik === "arenden" || flik === "checklistor") {
+      setOppna({ flik, id });
+      visa({ flik, forening });
+    } else visa({ flik, forening, order: id, underlag: null });
   };
 
   // Från översikten: välj föreningen och gå till fliken, om någon är angiven.
   const visaForening = (pid, flik) => {
     const orgId = properties.find((p) => p.id === pid)?.orgId;
-    if (orgId) setPropertyId(`org:${orgId}`);
-    if (flik) setTab(flik);
+    visa({ ...(orgId ? { forening: `org:${orgId}` } : {}), ...(flik ? { flik } : {}) });
   };
 
-  const visaFlik = (id) => tab === id || kvarFlikar.has(id);
+  const visaFlik = (id) => tab === id || !!vy.kvar[id];
 
   const tabs = [
     { id: "oversikt", label: "Översikt" },
@@ -317,6 +329,7 @@ function AuthenticatedApp({ session }) {
             setState={setState}
             sub={driftPath.current.slice(DRIFT_PATH.length + 1)}
             goTo={goTo}
+            n2Adress={adress}
             actor={actorName}
             notify={notify}
             saving={saving}
@@ -338,6 +351,7 @@ function AuthenticatedApp({ session }) {
             propertyId={propertyId}
             setPropertyId={setPropertyId}
             onAddNew={() => setOrgModal("add")}
+            onHem={() => { visa({ flik: "oversikt", forening: "all", order: null, underlag: null }); window.scrollTo(0, 0); }}
             userEmail={actorName}
             onLogout={loggaUt}
             saving={saving}
@@ -461,7 +475,7 @@ function AuthenticatedApp({ session }) {
                   <div data-flik="felanmalan" hidden={tab !== "felanmalan"}>
                     <ArendeQueue
                       type="felanmalan"
-                      {...oppnaIFlik("felanmalan")}
+                      {...orderIFlik("felanmalan")}
                       title="Felanmälningar"
                       newLabel="+ Ny felanmälan"
                       titleFieldLabel="Vad är felet?"
@@ -478,7 +492,7 @@ function AuthenticatedApp({ session }) {
                   <div data-flik="tillaggstjanst" hidden={tab !== "tillaggstjanst"}>
                     <ArendeQueue
                       type="tillaggstjanst"
-                      {...oppnaIFlik("tillaggstjanst")}
+                      {...orderIFlik("tillaggstjanst")}
                       title="Tilläggstjänster"
                       newLabel="+ Ny tilläggstjänst"
                       titleFieldLabel="Vad gäller tjänsten?"
@@ -494,7 +508,7 @@ function AuthenticatedApp({ session }) {
                 {visaFlik("debitering") && (
                   <div data-flik="debitering" hidden={tab !== "debitering"}>
                     <Debitering
-                      {...oppnaIFlik("debitering")}
+                      {...orderIFlik("debitering")}
                       state={state}
                       scopedProps={scopedProps}
                       billing={billing}
@@ -509,6 +523,19 @@ function AuthenticatedApp({ session }) {
                 )}
               </main>
             </>
+          )}
+
+          {fraga && (
+            <Modal onClose={stangFraga}>
+              <div role="alertdialog" aria-label="Halvskrivet">
+                <div style={{ ...S.cardHeading, fontSize: 26, marginBottom: 8 }}>Du har något halvskrivet</div>
+                <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: "0 0 16px" }}>Det är inte sparat och försvinner om du går tillbaka nu.</p>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button type="button" style={S.primaryBtn} className="fk-btn" onClick={stangFraga}>Stanna kvar</button>
+                  <button type="button" style={S.secondaryBtn} className="fk-btn" onClick={() => { stangFraga(); fraga.gaVidare(); }}>Gå tillbaka ändå</button>
+                </div>
+              </div>
+            </Modal>
           )}
 
           {orgModal && (

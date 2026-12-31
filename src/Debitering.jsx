@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { fmtDate } from "./datum.js";
 import {
   sorteraTidrader,
@@ -21,9 +21,7 @@ import { PrintableBasis } from "./Underlag.jsx";
 
 /* ------------------------------ debitering ------------------------------ */
 
-export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOppnad }) {
-  const [openOrderId, setOpenOrderId] = useState(null);
-  const [printingBasis, setPrintingBasis] = useState(null); // { basis, order }
+export function Debitering({ state, scopedProps, billing, notify, openOrderId, openBasisId, onOppnaOrder, onOppnaUnderlag, onTillbaka }) {
   const [sortBy, setSortBy] = useState("datum-senaste");
   const [filterType, setFilterType] = useState("alla");
   const [filterCategory, setFilterCategory] = useState("alla");
@@ -38,17 +36,6 @@ export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOpp
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
     });
-
-  // Öppna ordern som valdes i sökningen.
-  useEffect(() => {
-    if (!oppnaId) return;
-    setPrintingBasis(null);
-    setFilterType("alla");
-    setFilterCategory("alla");
-    setFilterProperty("alla");
-    setOpenOrderId(oppnaId);
-    onOppnad();
-  }, [oppnaId]);
 
   const ids = new Set(scopedProps.map((p) => p.id));
   const showPropertyTag = scopedProps.length > 1;
@@ -111,17 +98,19 @@ export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOpp
 
   const openOrder = openOrderId ? orders.find((o) => o.id === openOrderId) : null;
 
-  if (printingBasis && invoiceBasis.some((b) => b.id === printingBasis.basis.id)) {
+  const openBasis = openOrder && openBasisId ? invoiceBasis.find((b) => b.id === openBasisId && b.orderId === openOrder.id) : null;
+
+  if (openBasis) {
     return (
       <PrintableBasis
-        basis={printingBasis.basis}
-        order={printingBasis.order}
-        propertyName={propName(printingBasis.order.propertyId)}
-        propertyAddress={propAddress(printingBasis.order.propertyId)}
-        entries={printingBasis.entries}
-        onClose={() => setPrintingBasis(null)}
-        mejlad={mejladText(invoiceBasis.find((b) => b.id === printingBasis.basis.id))}
-        onSent={() => billing.loggaMejl(printingBasis.basis.id)}
+        basis={openBasis}
+        order={openOrder}
+        propertyName={propName(openOrder.propertyId)}
+        propertyAddress={propAddress(openOrder.propertyId)}
+        entries={billing.entriesFor(openOrder.id).filter((e) => (openBasis.entryIds || []).includes(e.id))}
+        onClose={() => onTillbaka()}
+        mejlad={mejladText(openBasis)}
+        onSent={() => billing.loggaMejl(openBasis.id)}
         notify={notify}
       />
     );
@@ -148,7 +137,7 @@ export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOpp
         bilRader={billing.unbilledBilRader(openOrder)}
         onUpdateBillCount={(count) => billing.updateBillCount(openOrder, count)}
         allowInvoicing
-        onBack={() => setOpenOrderId(null)}
+        onBack={() => onTillbaka()}
         onAddEntry={(payload) => billing.addTimeEntry(openOrder, payload)}
         onUpdateEntry={billing.updateTimeEntry}
         onRemoveEntry={billing.removeTimeEntry}
@@ -159,7 +148,7 @@ export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOpp
         onComplete={openOrder.status !== "Klar" ? () => billing.setOrderStatus(openOrder, "Klar") : undefined}
         onCreateBasis={(...args) => billing.createBasis(openOrder, ...args)}
         onUndoBasis={billing.undoBasis}
-        onPrintBasis={(basis) => setPrintingBasis({ basis, order: openOrder, entries: billing.entriesFor(openOrder.id).filter((e) => (basis.entryIds || []).includes(e.id)) })}
+        onPrintBasis={(basis) => onOppnaUnderlag(basis.id)}
       />
     );
   }
@@ -343,7 +332,7 @@ export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOpp
               propertyName={showPropertyTag ? propName(o.propertyId) : null}
               isOpen={expandedRows.has(o.id)}
               onToggle={() => toggleRow(o.id)}
-              onOpen={() => setOpenOrderId(o.id)}
+              onOpen={() => onOppnaOrder(o.id)}
             />
           ))}
         </div>
@@ -405,7 +394,7 @@ export function Debitering({ state, scopedProps, billing, notify, oppnaId, onOpp
                         {billing.unbilledBil(o.id) > 0 && ` · bil kvar att fakturera`}
                       </div>
                       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                        <button style={S.stampBtn} className="fk-btn" onClick={() => setOpenOrderId(o.id)}>
+                        <button style={S.stampBtn} className="fk-btn" onClick={() => onOppnaOrder(o.id)}>
                           Visa underlag
                         </button>
                       </div>

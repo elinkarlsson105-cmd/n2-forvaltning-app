@@ -4,7 +4,7 @@ Alla filer ligger direkt i mappen `src`, så att de går att ladda upp på samma
 
 - **Start:** `App.jsx` (meny och flikar), `LoginScreen.jsx`, `Utloggning.jsx`, `Header.jsx`, `PublicFelanmalan.jsx` (boendeformuläret)
 - **Utseende:** `utseende.js` (färger och stilar), `gemensamt.jsx`, `SortFilterBar.jsx`, `StartDatum.jsx`
-- **Flikar:** `Oversikt.jsx`, `Uppgifter.jsx`, `Checklistor.jsx`, `Arenden.jsx`, `Debitering.jsx`, `Backup.jsx`
+- **Flikar:** `Oversikt.jsx`, `Uppgifter.jsx`, `Checklistor.jsx`, `Arenden.jsx`, `Debitering.jsx`, `Backup.jsx` (med `komplettBackup.js` och `zip.js`)
 - **En order:** `ArendeQueue.jsx` (listan i Felanmälan och Tilläggstjänster), `OrderDetail.jsx`, `OrderUppgifter.jsx` (ändra uppgifter), `MarkeraKlar.jsx`, `TidText.jsx`, `TimeEntryForm.jsx`, `PurchaseEntryForm.jsx`, `BasisForm.jsx`, `Underlag.jsx` (PDF och mejl)
 - **Förening:** `OrganizationForm.jsx`, `Dokument.jsx`, `TaBortForening.jsx`
 - **Driftrapport:** `DriftrapportDel.jsx`, `DriftGuide.jsx`, `Driftrapporter.jsx`, `UtilityReportForm.jsx`, `DriftAnalysVy.jsx`, `DriftRapportVy.jsx`, `GraddagarPanel.jsx`, `FlerarsMatris.jsx`, `MatarePanel.jsx`, `HistorikPanel.jsx`, `rapporter.js`, `analys.js`, `filer.js` (PDF och Excel)

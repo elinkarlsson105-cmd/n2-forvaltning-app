@@ -42,7 +42,7 @@ async function medTillsynslagring(lage, f, annars) {
   }
 }
 
-const raknaOskickadeTillsyner = async () => {
+export const raknaOskickadeTillsyner = async () => {
   const docs = await medTillsynslagring(
     "readonly",
     (t, lager) => (lager.includes("docs") ? t.objectStore("docs").getAll() : null),

@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { todayISO } from "./datum.js";
 import { S } from "./utseende.js";
+import { skapaKomplettBackup } from "./komplettBackup.js";
+import { raknaOskickadeTillsyner } from "./Utloggning.jsx";
 
 /* ------------------------------ backup ------------------------------ */
 
@@ -59,18 +61,40 @@ export function Backup({ state, setState, notify, lastSavedAt }) {
   // här manuellt när nya datatyper tillkommer.
   const counts = describeBackupState(state);
 
-  const downloadBackup = () => {
-    const payload = { exportedAt: new Date().toISOString(), app: "N2 Fastighetsservice och Förvaltning AB", data: state };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const journalText = () =>
+    JSON.stringify({ exportedAt: new Date().toISOString(), app: "N2 Fastighetsservice och Förvaltning AB", data: state }, null, 2);
+
+  const laddaNer = (blob, filnamn) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `n2-forvaltning-backup-${todayISO()}.json`;
+    a.download = filnamn;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    // Safari behöver adressen en stund efter klicket.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  const laddaNerJournal = (filnamn) => laddaNer(new Blob([journalText()], { type: "application/json" }), filnamn);
+
+  const downloadBackup = () => {
+    laddaNerJournal(`n2-forvaltning-backup-${todayISO()}.json`);
     notify("Backup nedladdad");
+  };
+
+  // Komplett backup: null | { lage } | { fel } | { klar, saknas, oskickade }
+  const [komplett, setKomplett] = useState(null);
+  const laddaNerKomplett = async () => {
+    setKomplett({ lage: "Startar…" });
+    try {
+      const oskickade = await raknaOskickadeTillsyner().catch(() => 0);
+      const { blob, antal, saknas } = await skapaKomplettBackup(state, journalText(), (lage) => setKomplett({ lage }));
+      laddaNer(blob, `n2-komplett-backup-${todayISO()}.zip`);
+      setKomplett({ klar: antal, saknas, oskickade });
+    } catch (e) {
+      console.error("Komplett backup:", e);
+      setKomplett({ fel: "Backupen blev inte klar, så ingen fil laddades ner. Kontrollera nätet och försök igen." });
+    }
   };
 
   const handleFile = (e) => {
@@ -99,6 +123,8 @@ export function Backup({ state, setState, notify, lastSavedAt }) {
   const confirmImport = () => {
     if (!pendingImport) return;
     const d = pendingImport.data;
+    // Nuläget sparas alltid på enheten först, så att det går att ta tillbaka.
+    laddaNerJournal(`n2-fore-aterstallning-${todayISO()}-${new Date().toTimeString().slice(0, 5).replace(":", "")}.json`);
     // Återställ hela filens innehåll rakt av så inget faller bort – även
     // datatyper som tillkommit efter att den här fliken byggdes. Listorna som
     // appen alltid räknar med säkras med tomma standardvärden ifall en äldre
@@ -121,7 +147,7 @@ export function Backup({ state, setState, notify, lastSavedAt }) {
       nextOrderNumber: d.nextOrderNumber || 1,
     });
     setPendingImport(null);
-    notify("Backup återställd");
+    notify("Backup återställd, det som fanns innan är nedladdat");
   };
 
   return (
@@ -153,12 +179,34 @@ export function Backup({ state, setState, notify, lastSavedAt }) {
       <div style={S.panel}>
         <h3 style={S.panelTitle}>Ladda ner backup</h3>
         <p style={{ ...S.rowSub, marginBottom: 12 }}>
-          Sparar <strong>allt</strong> som finns i appen — föreningar, fastigheter, uppgifter, checklistor och
-          avprickningar, ärenden, debitering, faktureringsunderlag, driftrapporter, graddagar och loggar — som en
-          JSON-fil på din enhet. Listan här ovanför visar precis vad som kommer med.
+          <strong>Komplett backup</strong> är en zip-fil med allt i listan ovanför, föreningarnas dokument och
+          Tillsyner med protokoll och foton. Den innehåller uppgifter om boende, så förvara den säkert.
         </p>
-        <button style={S.primaryBtn} className="fk-btn" onClick={downloadBackup}>
-          Ladda ner backup (.json)
+        <button style={{ ...S.primaryBtn, opacity: komplett?.lage ? 0.6 : 1 }} className="fk-btn" onClick={laddaNerKomplett} disabled={!!komplett?.lage}>
+          {komplett?.lage || "Ladda ner komplett backup (.zip)"}
+        </button>
+        <div role="status">
+          {komplett?.lage && <div style={{ ...S.rowSub, marginTop: 8 }}>Stanna på den här sidan tills filen är nedladdad.</div>}
+          {komplett?.fel && <div style={{ ...S.rowSub, marginTop: 8, color: "#A62F1E" }}>{komplett.fel}</div>}
+          {komplett?.klar && (
+            <div style={{ ...S.rowSub, marginTop: 8, color: komplett.saknas.length ? "#A62F1E" : "#2F6B47" }}>
+              {komplett.saknas.length ? "Nedladdad, men inte komplett" : "Nedladdad"}: journalen, {komplett.klar.dokument} dokument,{" "}
+              {komplett.klar.tillsyner} {komplett.klar.tillsyner === 1 ? "tillsyn" : "tillsyner"} och {komplett.klar.foton} foton.
+              {komplett.saknas.length > 0 && ` ${komplett.saknas.length} filer gick inte att hämta. De står i LAS-MIG.txt i zip-filen. Försök gärna igen.`}
+            </div>
+          )}
+          {komplett?.oskickade > 0 && (
+            <div style={{ ...S.rowSub, marginTop: 8, color: "#A62F1E" }}>
+              {komplett.oskickade === 1 ? "En ändring" : `${komplett.oskickade} ändringar`} i Tillsyner finns bara på den här enheten och är inte med. Öppna
+              Tillsyner med nät så att de skickas, och ladda sedan ner backupen igen.
+            </div>
+          )}
+        </div>
+        <p style={{ ...S.rowSub, margin: "18px 0 10px" }}>
+          <strong>Bara journalen</strong> går snabbare och räcker inför en ändring i appen. Dokument, Tillsyner och foton är inte med.
+        </p>
+        <button style={S.secondaryBtn} className="fk-btn" onClick={downloadBackup}>
+          Ladda ner bara journalen (.json)
         </button>
       </div>
 
@@ -166,7 +214,8 @@ export function Backup({ state, setState, notify, lastSavedAt }) {
         <h3 style={S.panelTitle}>Återställ från backup</h3>
         <p style={{ ...S.rowSub, marginBottom: 12 }}>
           Väljer du en fil här ersätts <strong>all nuvarande data</strong> med innehållet i filen.
-          Du får se en sammanfattning innan något skrivs över.
+          Du får se en sammanfattning innan något skrivs över. Dokument och Tillsyner ändras inte.
+          Har du en komplett backup packar du upp den och väljer journal.json.
         </p>
         <input
           ref={fileInputRef}
@@ -194,7 +243,8 @@ export function Backup({ state, setState, notify, lastSavedAt }) {
             ))}
           </ul>
           <div style={{ ...S.rowSub, color: "#A62F1E" }}>
-            Detta skriver över all data som finns i appen just nu. Detta går inte att ångra.
+            Detta skriver över all data som finns i appen just nu. Det som finns nu laddas ner som en egen fil först,
+            så att du kan gå tillbaka.
           </div>
           <div style={{ display: "flex", gap: 10 }}>
             <button style={S.primaryBtn} className="fk-btn" onClick={confirmImport}>

@@ -83,7 +83,8 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
       missedPrev: prevCounts && prev !== cur && !runDone(t.id, prev, interval),
     };
   });
-  const dueNow = checklistStatus.filter((c) => c.dueNow);
+  // Försenade och missade först.
+  const dueNow = checklistStatus.filter((c) => c.dueNow).sort((a, b) => Number(b.missedPrev) - Number(a.missedPrev));
   const openIssues = issues.filter((i) => i.status !== "Klar");
   const openFelanmalan = orders.filter((o) => ids.has(o.propertyId) && o.type === "felanmalan" && o.status !== "Klar" && !o.cancelled);
   const openTillaggstjanst = orders.filter((o) => ids.has(o.propertyId) && o.type === "tillaggstjanst" && o.status !== "Klar" && !o.cancelled);
@@ -95,6 +96,7 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
   const egenPost = selectedOrg
     ? state.properties.find((p) => p.orgId === selectedOrg.id) || null
     : null;
+  const [visaAllaListor, setVisaAllaListor] = useState(false);
   const [notesExpanded, setNotesExpanded] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -319,7 +321,7 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
           <EmptyNote text="Alla checklistor är avprickade för sina perioder. Bra läge." />
         ) : (
           <ul style={S.plainList}>
-            {dueNow.slice(0, 8).map((c) => (
+            {(visaAllaListor ? dueNow : dueNow.slice(0, 8)).map((c) => (
               <li key={c.template.id} style={S.rowItem}>
                 <span style={{ ...S.dot, background: c.missedPrev ? "#A62F1E" : "#96600A" }} />
                 <span style={{ flex: 1 }}>
@@ -332,6 +334,11 @@ export function Oversikt({ state, scopedProps, selectedProperty, selectedOrg, se
               </li>
             ))}
           </ul>
+        )}
+        {dueNow.length > 8 && (
+          <button type="button" style={{ ...S.linkBtn, marginTop: 10 }} className="fk-btn" onClick={() => setVisaAllaListor((v) => !v)}>
+            {visaAllaListor ? "Visa färre" : `Visa alla ${dueNow.length}`}
+          </button>
         )}
       </section>
     </div>

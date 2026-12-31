@@ -3,7 +3,7 @@ import { STATUSES, STATUS_COLORS } from "./konstanter.js";
 import { todayISO, fmtDate } from "./datum.js";
 import { uid } from "./hjalp.js";
 import { S } from "./utseende.js";
-import { EmptyNote, PropertyPicker, CollapsibleSectionTitle } from "./gemensamt.jsx";
+import { EmptyNote, PropertyPicker, useForening, CollapsibleSectionTitle } from "./gemensamt.jsx";
 
 export function Arenden({ state, setState, scopedProps, actor, notify }) {
   const [showForm, setShowForm] = useState(false);
@@ -260,7 +260,7 @@ export function Arenden({ state, setState, scopedProps, actor, notify }) {
             {felanmalanTarget === i.id && (
               <div style={{ marginTop: 10, padding: "10px 12px", border: "1px solid #DDD2BD", borderRadius: 6, background: "#FFFCF6" }}>
                 <div style={{ ...S.rowSub, marginBottom: 6 }}>
-                  En felanmälan skapas i Debitering (Att hantera) med ärendets uppgifter, och ärendet
+                  En felanmälan skapas under fliken Felanmälan med ärendets uppgifter, och ärendet
                   klarmarkeras. Skriv gärna en notering — annars loggas bara att felanmälan skapades.
                 </div>
                 <textarea
@@ -450,7 +450,7 @@ export function Arenden({ state, setState, scopedProps, actor, notify }) {
 function IssueForm({ properties, onSubmit }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [propertyId, setPropertyId] = useState(properties[0]?.id || "");
+  const [propertyId, setPropertyId] = useForening(properties);
 
   const submit = (e) => {
     e.preventDefault();

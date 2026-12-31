@@ -9,6 +9,7 @@ import {
   basisPurchaseAmount,
   basisFixedAmount,
   basisTotal,
+  mejladText,
   ofaktureradOrderbil,
 } from "./underlag.js";
 import { S } from "./utseende.js";
@@ -483,6 +484,7 @@ export function OrderDetail({
                     {basisFixedAmount(b) > 0 && ` · Fast pris ${basisFixedAmount(b).toLocaleString("sv-SE")} kr`}
                   </div>
                   {b.note && <div style={{ ...S.rowSub, marginTop: 4 }}>{b.note}</div>}
+                  {mejladText(b) && <div style={{ ...S.rowSub, marginTop: 4, color: "#2F6B47" }}>{mejladText(b)}</div>}
                 </div>
               </div>
               <div style={S.issueFooter}>
@@ -491,7 +493,7 @@ export function OrderDetail({
                     {b.billCount > 0 && ` + ${basisBilAmount(b).toLocaleString("sv-SE")} kr bil`}
                     {(b.purchases || []).length > 0 && ` + ${basisPurchaseAmount(b).toLocaleString("sv-SE")} kr inköp`}
                     {basisFixedAmount(b) > 0 && ` + ${basisFixedAmount(b).toLocaleString("sv-SE")} kr fast pris`}
-                    {" · totalt "}{basisTotal(b).toLocaleString("sv-SE")} kr
+                    {" · totalt "}{basisTotal(b).toLocaleString("sv-SE")} kr exkl. moms
                   </span>
                 <button style={S.stampBtn} className="fk-btn" onClick={() => onPrintBasis(b)}>
                   Öppna underlag

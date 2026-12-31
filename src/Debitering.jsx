@@ -10,6 +10,7 @@ import {
   basisPurchaseAmount,
   basisFixedAmount,
   basisTotal,
+  mejladText,
 } from "./underlag.js";
 import { S } from "./utseende.js";
 import { EmptyNote } from "./gemensamt.jsx";
@@ -108,6 +109,8 @@ export function Debitering({ state, scopedProps, billing, notify }) {
         propertyAddress={propAddress(printingBasis.order.propertyId)}
         entries={printingBasis.entries}
         onClose={() => setPrintingBasis(null)}
+        mejlad={mejladText(invoiceBasis.find((b) => b.id === printingBasis.basis.id))}
+        onSent={() => billing.loggaMejl(printingBasis.basis.id)}
         notify={notify}
       />
     );

@@ -3,7 +3,7 @@ import { CATEGORIES } from "./konstanter.js";
 import { todayISO, addDays, daysBetween, fmtDate } from "./datum.js";
 import { uid } from "./hjalp.js";
 import { S } from "./utseende.js";
-import { EmptyNote, StampBadge, PropertyPicker } from "./gemensamt.jsx";
+import { EmptyNote, StampBadge, PropertyPicker, useForening } from "./gemensamt.jsx";
 
 /* ------------------------------ uppgifter ------------------------------ */
 
@@ -93,7 +93,7 @@ function TaskForm({ properties, onSubmit }) {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [intervalDays, setIntervalDays] = useState(30);
-  const [propertyId, setPropertyId] = useState(properties[0]?.id || "");
+  const [propertyId, setPropertyId] = useForening(properties);
 
   const submit = (e) => {
     e.preventDefault();

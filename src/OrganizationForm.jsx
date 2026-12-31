@@ -165,7 +165,7 @@ export function OrganizationForm({ initial, onSubmit, onCancel }) {
         <div style={{ ...S.label, marginBottom: 8 }}>Timpriser och ersättning</div>
         <div style={{ ...S.rowSub, marginBottom: 10 }}>
           Priserna hämtas härifrån när du prissätter tilläggstjänster och felanmälningar
-          i Debitering. Arbetet får priset som gällde den dag det gjordes. Redan skapade underlag räknas inte om.
+          i Debitering. Skriv priserna exkl. moms. Arbetet får priset som gällde den dag det gjordes. Redan skapade underlag räknas inte om.
         </div>
         <div style={S.formRow} className="fk-form-row">
           <label style={S.label}>

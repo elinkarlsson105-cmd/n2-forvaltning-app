@@ -48,12 +48,21 @@ export function StampBadge({ dueDate, overdue, dueSoon }) {
   );
 }
 
+// Förening i ett formulär. Finns bara en att välja är den given, annars väljer man själv
+// så att inget hamnar på fel förening av misstag.
+export function useForening(properties) {
+  const [vald, setVald] = useState("");
+  const id = properties.length === 1 ? properties[0].id : properties.some((p) => p.id === vald) ? vald : "";
+  return [id, setVald];
+}
+
 export function PropertyPicker({ properties, value, onChange }) {
   if (properties.length <= 1) return null;
   return (
     <label style={S.label}>
-      Fastighet
-      <select className="fk-input" style={S.input} value={value} onChange={(e) => onChange(e.target.value)}>
+      Förening
+      <select className="fk-input" style={S.input} value={value} onChange={(e) => onChange(e.target.value)} required>
+        <option value="" disabled>Välj förening</option>
         {properties.map((p) => (
           <option key={p.id} value={p.id}>{p.name}</option>
         ))}

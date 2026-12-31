@@ -26,7 +26,7 @@ import {
   narText,
 } from "./checklistor.js";
 import { S } from "./utseende.js";
-import { EmptyNote, PropertyPicker } from "./gemensamt.jsx";
+import { EmptyNote, PropertyPicker, useForening } from "./gemensamt.jsx";
 import { NarValj, narFalt, narOk, StartDatumRad } from "./StartDatum.jsx";
 
 export function Checklistor({ state, setState, scopedProps, actor, notify }) {
@@ -51,6 +51,8 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
 
   // Bekräftelseläge för borttagning/inaktivering av en checklista.
   const [confirmRemoveId, setConfirmRemoveId] = useState(null);
+  // Perioden som håller på att bekräftas utan att något är avbockat.
+  const [tomBekraftelse, setTomBekraftelse] = useState(null);
 
   // Redigering av manuell kommentar per checklista.
   const [commentEditId, setCommentEditId] = useState(null);
@@ -651,9 +653,29 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
                       </span>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         {!activeRun.done ? (
-                          <button style={S.primaryBtnSmall} className="fk-btn" onClick={() => confirmRun(activeRun)}>
-                            {dep ? "Bekräfta kontroll" : "Bekräfta perioden"}
-                          </button>
+                          tomBekraftelse === activeRun.id && activeRun.checkedItemIds.length === 0 ? (
+                            <>
+                              <span style={{ ...S.rowSub, alignSelf: "center", color: "#7D2417" }}>Inget är avbockat. Bekräfta ändå?</span>
+                              <button style={S.primaryBtnSmall} className="fk-btn" onClick={() => { setTomBekraftelse(null); confirmRun(activeRun); }}>
+                                Ja, bekräfta
+                              </button>
+                              <button style={S.secondaryBtnSmall} className="fk-btn" onClick={() => setTomBekraftelse(null)}>
+                                Avbryt
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              style={S.primaryBtnSmall}
+                              className="fk-btn"
+                              onClick={() =>
+                                tmpl.items.length > 0 && activeRun.checkedItemIds.length === 0
+                                  ? setTomBekraftelse(activeRun.id)
+                                  : confirmRun(activeRun)
+                              }
+                            >
+                              {dep ? "Bekräfta kontroll" : "Bekräfta perioden"}
+                            </button>
+                          )
                         ) : reopenTarget !== activeRun.id ? (
                           <button
                             style={S.secondaryBtnSmall || S.secondaryBtn}
@@ -843,7 +865,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
 function ChecklistForm({ properties, onSubmit }) {
   const [title, setTitle] = useState("");
   const [itemsText, setItemsText] = useState("");
-  const [propertyId, setPropertyId] = useState(properties[0]?.id || "");
+  const [propertyId, setPropertyId] = useForening(properties);
   const [nar, setNar] = useState({ interval: "vecka" });
   const [comment, setComment] = useState("");
   const submit = (e) => {

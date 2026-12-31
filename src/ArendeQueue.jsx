@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { todayISO, fmtDate } from "./datum.js";
-import { sorteraTidrader, harFaktureradTid } from "./underlag.js";
+import { sorteraTidrader, harFaktureradTid, mejladText } from "./underlag.js";
 import { S } from "./utseende.js";
 import { MarkeraKlar } from "./MarkeraKlar.jsx";
-import { EmptyNote, PropertyPicker, CollapsibleSectionTitle } from "./gemensamt.jsx";
+import { EmptyNote, PropertyPicker, useForening, CollapsibleSectionTitle } from "./gemensamt.jsx";
 import { sortOrders, filterOrders, SortFilterBar } from "./SortFilterBar.jsx";
 import { OrderDetail } from "./OrderDetail.jsx";
 import { TidText } from "./TidText.jsx";
@@ -81,6 +81,8 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
         propertyAddress={propAddress(printingBasis.order.propertyId)}
         entries={printingBasis.entries}
         onClose={() => setPrintingBasis(null)}
+        mejlad={mejladText(invoiceBasis.find((b) => b.id === printingBasis.basis.id))}
+        onSent={() => billing.loggaMejl(printingBasis.basis.id)}
         notify={notify}
       />
     );
@@ -327,7 +329,7 @@ function ArendeForm({ properties, nextOrderNumber, titleFieldLabel, titlePlaceho
   const [description, setDescription] = useState("");
   const [priceCategory, setPriceCategory] = useState("FA");
   const [reportedDate, setReportedDate] = useState(todayISO());
-  const [propertyId, setPropertyId] = useState(properties[0]?.id || "");
+  const [propertyId, setPropertyId] = useForening(properties);
   const [debiterBil, setDebiterBil] = useState(false);
   const [billCount, setBillCount] = useState(1);
   // Valfritt: anmälan kommer från en boende (t.ex. via telefon). Är rutan av

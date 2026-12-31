@@ -379,6 +379,16 @@ export function createBillingActions(state, setState, actor, notify) {
     notify("Faktureringsunderlag sparat");
   };
 
+  // Sparar när underlaget mejlades. Bygger på det senaste läget, eftersom annat kan ha
+  // ändrats medan mejlet skickades.
+  const loggaMejl = (basisId) =>
+    setState((cur) => ({
+      ...cur,
+      invoiceBasis: (cur.invoiceBasis || []).map((b) =>
+        b.id === basisId ? { ...b, mejlat: [...(b.mejlat || []), { datum: todayISO(), av: actor || "Okänd" }] } : b
+      ),
+    }));
+
   // Ett sparat underlag är låst. Blev det fel ångras hela underlaget med en orsak.
   // Tid, bil, inköp och fasta priser blir då ofakturerade igen, och det ångrade
   // underlaget sparas på ordern (angradeUnderlag) så att det går att följa upp.
@@ -455,6 +465,7 @@ export function createBillingActions(state, setState, actor, notify) {
     removePurchase,
     createBasis,
     undoBasis,
+    loggaMejl,
   };
 }
 
@@ -465,6 +476,14 @@ export const ofaktureradOrderbil = (o) => (o && !o.billInvoicedInBasisId ? Numbe
 export const harFaktureradTid = (billing, orderId) =>
   billing.invoicedHours(orderId) > 0 ||
   billing.entriesFor(orderId).some((e) => e.invoicedInBasisId && Number(e.hours) > 0);
+
+// "Mejlat 31 dec. av …", med antal om det har skickats flera gånger. Tomt om det inte är mejlat.
+export const mejladText = (basis) => {
+  const m = basis?.mejlat || [];
+  if (m.length === 0) return "";
+  const sist = m[m.length - 1];
+  return `${m.length > 1 ? `Mejlat ${m.length} gånger, senast` : "Mejlat"} ${fmtDate(sist.datum)} av ${sist.av}`;
+};
 
 export const avrundaTimmar = (h) => Math.round(h * 100) / 100;
 

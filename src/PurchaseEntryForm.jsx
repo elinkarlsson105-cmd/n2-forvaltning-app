@@ -78,7 +78,7 @@ export function PurchaseEntryForm({ knownSuppliers = [], markupPct = 10, onSubmi
           />
         </label>
         <label style={S.label}>
-          Inköpspris (kr)
+          Inköpspris exkl. moms (kr)
           <input
             className="fk-input"
             style={S.input}

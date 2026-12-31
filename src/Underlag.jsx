@@ -119,7 +119,7 @@ function buildBasisPdf(basis, order, propertyName, propertyAddress, entries) {
   let afterTableY = doc.lastAutoTable.finalY + 24;
   doc.setFontSize(13);
   doc.setFont("helvetica", "bold");
-  doc.text(`Totalt: ${amount.toLocaleString("sv-SE")} kr`, pageWidth - marginX, afterTableY, { align: "right" });
+  doc.text(`Totalt exkl. moms: ${amount.toLocaleString("sv-SE")} kr`, pageWidth - marginX, afterTableY, { align: "right" });
   afterTableY += 16;
 
   if (basis.loggedHours !== basis.adjustedHours) {
@@ -165,7 +165,7 @@ function basisPdfFilename(basis, order) {
   return `faktureringsunderlag-order-${order.orderNumber}-${basis.createdAt}.pdf`;
 }
 
-export function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, onClose, notify }) {
+export function PrintableBasis({ basis, order, propertyName, propertyAddress, entries, onClose, notify, mejlad, onSent }) {
   const [sending, setSending] = useState(false);
   const amount = basisTotal(basis);
   const medBil = (entries || []).some((e) => Number(e.bil || 0) > 0);
@@ -193,6 +193,7 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
         throw new Error(error?.message || data?.error || "Okänt fel");
       }
       notify?.("Faktureringsunderlag skickat via e-post");
+      onSent?.();
     } catch (err) {
       console.error("Kunde inte skicka e-post:", err);
       notify?.("Kunde inte skicka e-post — kontrollera serverfunktionen och försök igen");
@@ -214,6 +215,7 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
         <button onClick={sendByEmail} style={S.primaryBtnSmall} className="fk-btn" disabled={sending}>
           {sending ? "Skickar…" : "Skicka via e-post"}
         </button>
+        {mejlad && <span style={{ ...S.rowSub, alignSelf: "center" }}>{mejlad}</span>}
       </div>
 
       <div className="fk-print-area" style={S.invoiceDoc}>
@@ -295,7 +297,7 @@ export function PrintableBasis({ basis, order, propertyName, propertyAddress, en
           </tbody>
         </table>
 
-        <div style={S.invoiceTotal}>Totalt: {amount.toLocaleString("sv-SE")} kr</div>
+        <div style={S.invoiceTotal}>Totalt exkl. moms: {amount.toLocaleString("sv-SE")} kr</div>
 
         {basis.loggedHours !== basis.adjustedHours && (
           <div style={{ ...S.rowSub, marginTop: 10 }}>

@@ -39,10 +39,13 @@ export function OrderDetail({
   bilRader,
   allowInvoicing,
   onBack,
+  arende,
+  onOppnaArende,
   onAddEntry,
   onUpdateEntry,
   onRemoveEntry,
   onAddPurchase,
+  onUpdatePurchase,
   onRemovePurchase,
   onUpdateOrder,
   allProperties = [],
@@ -58,6 +61,7 @@ export function OrderDetail({
   const [showEntryForm, setShowEntryForm] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [showPurchaseForm, setShowPurchaseForm] = useState(false);
+  const [editingPurchaseId, setEditingPurchaseId] = useState(null);
   // Inköpsavsnittet är dolt tills man bockar i det — men fälls ut automatiskt
   // om ärendet redan har inköp registrerade.
   const [showPurchaseSection, setShowPurchaseSection] = useState(purchases.length > 0);
@@ -116,6 +120,12 @@ export function OrderDetail({
           )}
           {order.description && <div style={{ ...S.rowSub, marginTop: 4 }}>{order.description}</div>}
           {order.type === "felanmalan" && <KallaRad order={order} />}
+          {arende && (
+            <div style={{ ...S.rowSub, marginTop: 6 }}>
+              Skapad från ärendet{" "}
+              <button type="button" style={{ ...S.linkBtn, fontSize: 13, textDecoration: "underline" }} onClick={() => onOppnaArende(arende)}>{arende.title}</button>
+            </div>
+          )}
           {onUpdateOrder && !andrarUppgifter && (
             <button type="button" style={{ ...S.linkBtn, marginTop: 6 }} onClick={() => setAndrarUppgifter(true)}>Ändra uppgifter</button>
           )}
@@ -412,7 +422,19 @@ export function OrderDetail({
             <EmptyNote text="Inga inköp registrerade ännu på det här ärendet." />
           ) : (
             <div style={S.checklistStack}>
-              {purchases.map((p) => (
+              {purchases.map((p) => canEditPurchases && !p.invoicedInBasisId && editingPurchaseId === p.id ? (
+                <PurchaseEntryForm
+                  key={p.id}
+                  initial={p}
+                  knownSuppliers={knownSuppliers}
+                  markupPct={markupPct}
+                  onSubmit={(payload) => {
+                    onUpdatePurchase(p.id, payload);
+                    setEditingPurchaseId(null);
+                  }}
+                  onCancel={() => setEditingPurchaseId(null)}
+                />
+              ) : (
                 <div key={p.id} style={S.entryRow}>
                   <div>
                     <div style={S.rowTitle}>
@@ -424,7 +446,10 @@ export function OrderDetail({
                     <div style={S.rowSub}>{fmtDate(p.date)} · {p.registeredBy}</div>
                   </div>
                   {canEditPurchases && !p.invoicedInBasisId && (
-                    <TaBortKnapp label="Ta bort inköp" onConfirm={() => onRemovePurchase(p.id)} />
+                    <div style={{ display: "flex", alignItems: "center", gap: 14, flexShrink: 0, marginLeft: 12 }}>
+                      <button style={S.secondaryBtnSmall} className="fk-btn" onClick={() => setEditingPurchaseId(p.id)}>Ändra</button>
+                      <TaBortKnapp label="Ta bort inköp" onConfirm={() => onRemovePurchase(p.id)} />
+                    </div>
                   )}
                 </div>
               ))}

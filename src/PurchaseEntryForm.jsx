@@ -2,16 +2,19 @@ import { useState } from "react";
 import { todayISO } from "./datum.js";
 import { S } from "./utseende.js";
 
-export function PurchaseEntryForm({ knownSuppliers = [], markupPct = 10, onSubmit }) {
+// initial: inköpet som ändras. Utan det skapas ett nytt.
+export function PurchaseEntryForm({ initial, knownSuppliers = [], markupPct = 10, onSubmit, onCancel }) {
   const NEW = "__new__";
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(initial?.date || todayISO());
+  // Listan har varje leverantör en gång, oavsett stora och små bokstäver.
+  const sparad = initial ? knownSuppliers.find((s) => s.toLowerCase() === (initial.supplier || "").trim().toLowerCase()) : knownSuppliers[0];
   // Leverantör väljs i rullista av tidigare inskrivna — eller "Ny leverantör".
-  const [supplierMode, setSupplierMode] = useState(knownSuppliers.length ? "existing" : "new");
-  const [supplierSelect, setSupplierSelect] = useState(knownSuppliers[0] || "");
+  const [supplierMode, setSupplierMode] = useState(sparad ? "existing" : "new");
+  const [supplierSelect, setSupplierSelect] = useState(sparad || "");
   const [supplierNew, setSupplierNew] = useState("");
-  const [article, setArticle] = useState("");
-  const [price, setPrice] = useState("");
-  const [note, setNote] = useState("");
+  const [article, setArticle] = useState(initial?.article || "");
+  const [price, setPrice] = useState(initial ? String(initial.price ?? "") : "");
+  const [note, setNote] = useState(initial?.note || "");
 
   const supplier = supplierMode === "new" ? supplierNew.trim() : supplierSelect;
   const priceNum = Number(price) || 0;
@@ -83,7 +86,7 @@ export function PurchaseEntryForm({ knownSuppliers = [], markupPct = 10, onSubmi
             className="fk-input"
             style={S.input}
             type="number"
-            step="1"
+            step={Number.isInteger(Number(initial?.price || 0)) ? "1" : "any"}
             min="0"
             inputMode="numeric"
             value={price}
@@ -109,7 +112,12 @@ export function PurchaseEntryForm({ knownSuppliers = [], markupPct = 10, onSubmi
           placeholder='t.ex. "Inköp för att omhänderta gräsklippning"'
         />
       </label>
-      <button type="submit" style={S.primaryBtnSmall} className="fk-btn">Spara inköp</button>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="submit" style={S.primaryBtnSmall} className="fk-btn">{initial ? "Spara ändring" : "Spara inköp"}</button>
+        {onCancel && (
+          <button type="button" style={S.secondaryBtnSmall} className="fk-btn" onClick={onCancel}>Avbryt</button>
+        )}
+      </div>
     </form>
   );
 }

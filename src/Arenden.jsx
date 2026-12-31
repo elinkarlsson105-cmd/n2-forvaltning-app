@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { STATUSES, STATUS_COLORS } from "./konstanter.js";
 import { todayISO, fmtDate } from "./datum.js";
 import { uid } from "./hjalp.js";
+import { orderAvArende } from "./koppling.js";
 import { S } from "./utseende.js";
 import { EmptyNote, PropertyPicker, useForening, CollapsibleSectionTitle } from "./gemensamt.jsx";
 
-export function Arenden({ state, setState, scopedProps, actor, notify, oppnaId, onOppnad }) {
+export function Arenden({ state, setState, scopedProps, actor, notify, oppnaId, onOppnad, onOppnaOrder }) {
   const [showForm, setShowForm] = useState(false);
   // Vilket ärende som just nu klarmarkeras (då krävs en lösningskommentar).
   const [resolveTarget, setResolveTarget] = useState(null);
@@ -159,6 +160,7 @@ export function Arenden({ state, setState, scopedProps, actor, notify, oppnaId, 
     const billCount = felanmalanBil ? Math.max(1, Number(felanmalanBilCount) || 1) : 0;
     const order = {
       id: uid(),
+      arendeId: issue.id,
       title: issue.title,
       description: issue.description || "",
       propertyId: issue.propertyId,
@@ -193,7 +195,7 @@ export function Arenden({ state, setState, scopedProps, actor, notify, oppnaId, 
       billableOrders: [...(state.billableOrders || []), order],
       nextOrderNumber: orderNumber + 1,
       issues: state.issues.map((i) =>
-        i.id === issue.id ? { ...i, status: "Klar", resolvedAt: now, logg: [...(i.logg || []), entry] } : i
+        i.id === issue.id ? { ...i, orderId: order.id, status: "Klar", resolvedAt: now, logg: [...(i.logg || []), entry] } : i
       ),
     });
     setFelanmalanTarget(null);
@@ -203,6 +205,7 @@ export function Arenden({ state, setState, scopedProps, actor, notify, oppnaId, 
 
   const renderCard = (i, done) => {
     const isOpen = expanded.has(i.id);
+    const order = isOpen ? orderAvArende(state, i) : null;
     return (
       <div
         key={i.id}
@@ -243,6 +246,12 @@ export function Arenden({ state, setState, scopedProps, actor, notify, oppnaId, 
               <div style={{ ...S.rowSub, marginTop: 4, fontStyle: "italic" }}>
                 Anmält av: {[i.reporterName, i.reporterContact].filter(Boolean).join(" · ")}
               </div>
+            )}
+
+            {order && (
+              <button type="button" style={{ ...S.felanmalanBtn, marginTop: 10 }} className="fk-btn" onClick={() => onOppnaOrder(order)}>
+                Öppna felanmälan #{order.orderNumber} · {order.cancelled ? "Makulerad" : order.status}
+              </button>
             )}
 
             <div style={{ ...S.issueFooter, justifyContent: "flex-end", marginTop: 12 }}>

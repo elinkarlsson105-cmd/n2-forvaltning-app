@@ -10,6 +10,7 @@ import { Header } from "./Header.jsx";
 import { loggaUt, LoggaUtRuta } from "./Utloggning.jsx";
 import { varnaVidStangning } from "./halvskrivet.js";
 import { useVy } from "./vy.js";
+import { flikForOrder } from "./koppling.js";
 import { OsparatRuta } from "./OsparatRuta.jsx";
 import { LoginScreen } from "./LoginScreen.jsx";
 import { PublicFelanmalanForm } from "./PublicFelanmalan.jsx";
@@ -80,7 +81,7 @@ function detectStandalone() {
 
 function AuthenticatedApp({ session }) {
   const { state, setState, loading, loadError, reload, saving, error, retry, lastSavedAt, osparat, sparaOsparat, slangOsparat } = useAppState(session.user.id);
-  const { vy, adress, visa, tillbaka, fraga, stangFraga } = useVy();
+  const { vy, adress, visa, visaOrder, tillbaka, fraga, stangFraga } = useVy();
   const propertyId = vy.forening;
   const tab = vy.flik;
   const actorName = session.user.email;
@@ -100,6 +101,7 @@ function AuthenticatedApp({ session }) {
       onOppnaOrder: (id) => visa({ order: id, underlag: null }),
       onOppnaUnderlag: (id) => visa({ underlag: id }),
       onTillbaka: tillbaka,
+      onOppnaArende: (i) => oppnaTraff({ flik: "arenden", id: i.id, propertyId: i.propertyId }),
     };
   };
   // Ärendet eller checklistan som valdes i sökningen eller översikten. Fliken rullar fram
@@ -285,10 +287,14 @@ function AuthenticatedApp({ session }) {
     notify("Förening raderad");
   };
 
-  const oppnaTraff = ({ flik, id, propertyId: pid }) => {
-    // Är en annan förening vald byts den till träffens.
+  // Är en annan förening vald byts den till den som ordern eller ärendet hör till.
+  const foreningFor = (pid) => {
+    if (scopedProps.some((p) => p.id === pid)) return propertyId;
     const orgId = properties.find((p) => p.id === pid)?.orgId;
-    const forening = scopedProps.some((p) => p.id === pid) ? propertyId : orgId ? `org:${orgId}` : "all";
+    return orgId ? `org:${orgId}` : "all";
+  };
+  const oppnaTraff = ({ flik, id, propertyId: pid }) => {
+    const forening = foreningFor(pid);
     if (flik === "arenden" || flik === "checklistor") {
       setOppna({ flik, id });
       visa({ flik, forening });
@@ -300,6 +306,9 @@ function AuthenticatedApp({ session }) {
     const orgId = properties.find((p) => p.id === pid)?.orgId;
     visa({ ...(orgId ? { forening: `org:${orgId}` } : {}), ...(flik ? { flik } : {}) });
   };
+
+  // Från ett ärende till felanmälan som gjordes av det.
+  const oppnaOrderFran = (order) => visaOrder({ flik: flikForOrder(state, billing, order), forening: foreningFor(order.propertyId), order: order.id, underlag: null });
 
   const visaFlik = (id) => tab === id || !!vy.kvar[id];
 
@@ -463,6 +472,7 @@ function AuthenticatedApp({ session }) {
                   <div data-flik="arenden" hidden={tab !== "arenden"}>
                     <Arenden
                       {...oppnaIFlik("arenden")}
+                      onOppnaOrder={oppnaOrderFran}
                       state={state}
                       setState={setState}
                       scopedProps={scopedProps}
@@ -529,10 +539,10 @@ function AuthenticatedApp({ session }) {
             <Modal onClose={stangFraga}>
               <div role="alertdialog" aria-label="Halvskrivet">
                 <div style={{ ...S.cardHeading, fontSize: 26, marginBottom: 8 }}>Du har något halvskrivet</div>
-                <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: "0 0 16px" }}>Det är inte sparat och försvinner om du går tillbaka nu.</p>
+                <p style={{ fontSize: 14.5, lineHeight: 1.5, margin: "0 0 16px" }}>Det är inte sparat och försvinner om du {fraga.order ? "öppnar en annan order där" : "går tillbaka"} nu.</p>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button type="button" style={S.primaryBtn} className="fk-btn" onClick={stangFraga}>Stanna kvar</button>
-                  <button type="button" style={S.secondaryBtn} className="fk-btn" onClick={() => { stangFraga(); fraga.gaVidare(); }}>Gå tillbaka ändå</button>
+                  <button type="button" style={S.secondaryBtn} className="fk-btn" onClick={() => { stangFraga(); fraga.gaVidare(); }}>{fraga.order ? "Öppna ändå" : "Gå tillbaka ändå"}</button>
                 </div>
               </div>
             </Modal>

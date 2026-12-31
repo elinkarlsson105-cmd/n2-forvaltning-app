@@ -47,7 +47,7 @@ export function useVy() {
   // Sant när vyn öppnades härifrån appen, så att "Tillbaka" kan gå samma väg som bakåtknappen.
   const oppnad = useRef(iN2() && !!window.history.state?.oppnad);
   const tillat = useRef(false);
-  // Fråga innan något halvskrivet försvinner: null | { gaVidare }
+  // Fråga innan något halvskrivet försvinner: null | { gaVidare, order }
   const [fraga, setFraga] = useState(null);
 
   const satt = useCallback((nasta) => {
@@ -118,6 +118,13 @@ export function useVy() {
     return () => window.removeEventListener("popstate", bakat);
   }, [satt]);
 
+  // Öppnar en order i en annan flik. Frågar om fliken redan har en annan order med något halvskrivet.
+  const visaOrder = useCallback((andring) => {
+    const gomd = nu.current.kvar[andring.flik];
+    if (gomd && gomd.order !== andring.order && halvskrivetI(andring.flik)) setFraga({ gaVidare: () => visa(andring), order: true });
+    else visa(andring);
+  }, [visa]);
+
   // Stänger underlaget eller ordern. anda: utan att fråga om något halvskrivet.
   const tillbaka = useCallback((anda = false) => {
     const ga = () => {
@@ -130,5 +137,5 @@ export function useVy() {
     else ga();
   }, [visa]);
 
-  return { vy, adress: adress(vy), visa, tillbaka, fraga, stangFraga: () => setFraga(null) };
+  return { vy, adress: adress(vy), visa, visaOrder, tillbaka, fraga, stangFraga: () => setFraga(null) };
 }

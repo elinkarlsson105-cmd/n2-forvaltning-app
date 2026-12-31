@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fmtDateFull } from "./datum.js";
 import { gillSokning, sok } from "./sok.js";
+import { flikForOrder } from "./koppling.js";
 import { harHalvskrivet } from "./halvskrivet.js";
 import { STATUS_COLORS } from "./konstanter.js";
 import { S } from "./utseende.js";
@@ -24,12 +25,7 @@ export function Sok({ state, billing, onOppna }) {
     setFraga(null);
   };
 
-  // Klara ordrar med något att fakturera, eller med underlag, öppnas i Debitering.
-  const flikFor = ({ sort, post }) => {
-    if (sort === "arende") return "arenden";
-    const debitering = post.status === "Klar" && !post.cancelled && (billing.harAttFakturera(post.id) || harUnderlag(post.id));
-    return debitering ? "debitering" : post.type;
-  };
+  const flikFor = ({ sort, post }) => (sort === "arende" ? "arenden" : flikForOrder(state, billing, post));
 
   const status = ({ sort, post }) => {
     if (sort === "arende") return { text: post.status, stil: STATUS_COLORS[post.status] };

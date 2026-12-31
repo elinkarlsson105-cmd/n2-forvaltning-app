@@ -282,6 +282,20 @@ export function createBillingActions(state, setState, actor, notify) {
     notify("Inköp tillagt");
   };
 
+  const updatePurchase = (id, { date, supplier, article, price, note }) => {
+    const purchase = purchases.find((p) => p.id === id);
+    const order = (state.billableOrders || []).find((o) => o.id === purchase?.orderId);
+    if (!purchase || purchase.invoicedInBasisId || !order || order.cancelled || order.status === "Klar") {
+      notify("Inköpet är låst och kan inte ändras");
+      return;
+    }
+    setState({
+      ...state,
+      billablePurchases: purchases.map((p) => (p.id === id ? { ...p, date, supplier, article, price, note } : p)),
+    });
+    notify("Inköp ändrat");
+  };
+
   const removePurchase = (id) =>
     setState({ ...state, billablePurchases: purchases.filter((p) => p.id !== id) });
 
@@ -462,6 +476,7 @@ export function createBillingActions(state, setState, actor, notify) {
     updateTimeEntry,
     removeTimeEntry,
     addPurchase,
+    updatePurchase,
     removePurchase,
     createBasis,
     undoBasis,

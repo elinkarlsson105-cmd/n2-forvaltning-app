@@ -2,7 +2,7 @@
 
 Alla filer ligger direkt i mappen `src`, så att de går att ladda upp på samma sätt varje gång.
 
-- **Start:** `App.jsx` (meny och flikar), `vy.js` (vald flik, förening och order i adressen, bakåtknappen), `Sok.jsx` och `sok.js` (sökrutan), `LoginScreen.jsx`, `Utloggning.jsx`, `Header.jsx`, `PublicFelanmalan.jsx` (boendeformuläret)
+- **Start:** `App.jsx` (meny och flikar), `vy.js` (vald flik, förening och order i adressen, bakåtknappen), `Sok.jsx` och `sok.js` (sökrutan), `koppling.js` (ärende och felanmälan), `LoginScreen.jsx`, `Utloggning.jsx`, `Header.jsx`, `PublicFelanmalan.jsx` (boendeformuläret)
 - **Utseende:** `utseende.js` (färger och stilar), `gemensamt.jsx`, `SortFilterBar.jsx`, `StartDatum.jsx`
 - **Flikar:** `Oversikt.jsx`, `Uppgifter.jsx`, `Checklistor.jsx`, `Arenden.jsx`, `Debitering.jsx`, `Backup.jsx` (med `komplettBackup.js` och `zip.js`)
 - **En order:** `ArendeQueue.jsx` (listan i Felanmälan och Tilläggstjänster), `OrderDetail.jsx`, `OrderUppgifter.jsx` (ändra uppgifter), `MarkeraKlar.jsx`, `TidText.jsx`, `TimeEntryForm.jsx`, `PurchaseEntryForm.jsx`, `BasisForm.jsx`, `Underlag.jsx` (PDF och mejl)

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { todayISO, fmtDate } from "./datum.js";
 import { sorteraTidrader, harFaktureradTid, mejladText } from "./underlag.js";
+import { arendeAvOrder } from "./koppling.js";
 import { S } from "./utseende.js";
 import { MarkeraKlar } from "./MarkeraKlar.jsx";
 import { EmptyNote, PropertyPicker, useForening, CollapsibleSectionTitle } from "./gemensamt.jsx";
@@ -29,7 +30,7 @@ export function KallaRad({ order }) {
   );
 }
 
-export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder, emptyText, state, scopedProps, billing, notify, openOrderId, openBasisId, onOppnaOrder, onOppnaUnderlag, onTillbaka }) {
+export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlaceholder, emptyText, state, scopedProps, billing, notify, openOrderId, openBasisId, onOppnaOrder, onOppnaUnderlag, onTillbaka, onOppnaArende }) {
   const [showForm, setShowForm] = useState(false);
   // Vilka orderkort som är utfällda i listan (kompakt vy, som Ärenden-fliken).
   const [expandedRows, setExpandedRows] = useState(() => new Set());
@@ -110,10 +111,13 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
         bilRader={billing.unbilledBilRader(openOrder)}
         onUpdateBillCount={canStillEdit ? (count) => billing.updateBillCount(openOrder, count) : undefined}
         onBack={() => onTillbaka()}
+        arende={arendeAvOrder(state, openOrder)}
+        onOppnaArende={onOppnaArende}
         onAddEntry={(payload) => billing.addTimeEntry(openOrder, payload)}
         onUpdateEntry={billing.updateTimeEntry}
         onRemoveEntry={billing.removeTimeEntry}
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
+        onUpdatePurchase={billing.updatePurchase}
         onRemovePurchase={billing.removePurchase}
         allProperties={state.properties}
         onUpdateOrder={canStillEdit ? (uppgifter) => billing.updateOrder(openOrder, uppgifter) : undefined}

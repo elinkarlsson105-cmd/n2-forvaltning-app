@@ -12,6 +12,7 @@ import {
   basisTotal,
   mejladText,
 } from "./underlag.js";
+import { arendeAvOrder } from "./koppling.js";
 import { S } from "./utseende.js";
 import { EmptyNote } from "./gemensamt.jsx";
 import { sortOrders, filterOrders, SortFilterBar } from "./SortFilterBar.jsx";
@@ -21,7 +22,7 @@ import { PrintableBasis } from "./Underlag.jsx";
 
 /* ------------------------------ debitering ------------------------------ */
 
-export function Debitering({ state, scopedProps, billing, notify, openOrderId, openBasisId, onOppnaOrder, onOppnaUnderlag, onTillbaka }) {
+export function Debitering({ state, scopedProps, billing, notify, openOrderId, openBasisId, onOppnaOrder, onOppnaUnderlag, onTillbaka, onOppnaArende }) {
   const [sortBy, setSortBy] = useState("datum-senaste");
   const [filterType, setFilterType] = useState("alla");
   const [filterCategory, setFilterCategory] = useState("alla");
@@ -138,10 +139,13 @@ export function Debitering({ state, scopedProps, billing, notify, openOrderId, o
         onUpdateBillCount={(count) => billing.updateBillCount(openOrder, count)}
         allowInvoicing
         onBack={() => onTillbaka()}
+        arende={arendeAvOrder(state, openOrder)}
+        onOppnaArende={onOppnaArende}
         onAddEntry={(payload) => billing.addTimeEntry(openOrder, payload)}
         onUpdateEntry={billing.updateTimeEntry}
         onRemoveEntry={billing.removeTimeEntry}
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
+        onUpdatePurchase={billing.updatePurchase}
         onRemovePurchase={billing.removePurchase}
         onReopen={openOrder.status === "Klar" ? (reason) => billing.setOrderStatus(openOrder, "Pågår", reason) : undefined}
         attFakturera={billing.harAttFakturera(openOrder.id)}

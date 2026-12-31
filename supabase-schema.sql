@@ -1,33 +1,44 @@
--- Fönsterkort — Supabase-schema
--- Kör detta i Supabase Dashboard → SQL Editor → "New query" → klistra in → Run
+-- N2-appen: tabellen för journalen och reglerna för vem som kommer åt den.
+--
+-- Reglerna är de som gäller i Supabase: bara inloggade kan läsa och skriva.
+-- Filen går att köra igen utan att journalen ändras. Finns de gamla öppna
+-- reglerna kvar någonstans tas de bort.
+--
+-- Hemsidans felanmälan, Tillsyner och dokumentlagringen har egna tabeller,
+-- funktioner och regler i Supabase, och de finns inte i den här filen.
 
-create table if not exists fonsterkort_state (
+begin;
+
+create table if not exists public.fonsterkort_state (
   id text primary key,
   data jsonb not null,
   updated_at timestamptz not null default now()
 );
 
--- Aktivera Row Level Security (rekommenderas alltid av Supabase)
-alter table fonsterkort_state enable row level security;
+alter table public.fonsterkort_state enable row level security;
 
--- Tillåt alla att läsa och skriva raden med id = 'shared'.
--- Det här matchar hur appen fungerar idag: hela teamet delar samma journal
--- utan separat inloggning. Vill ni senare kräva inloggning per användare,
--- byt ut dessa policys mot regler baserade på auth.uid().
-create policy "Alla kan läsa delad journal"
-  on fonsterkort_state for select
-  using (true);
+-- Gamla regler som släppte in alla utan inloggning.
+drop policy if exists "Alla kan läsa delad journal" on public.fonsterkort_state;
+drop policy if exists "Alla kan skriva delad journal" on public.fonsterkort_state;
+drop policy if exists "Alla kan uppdatera delad journal" on public.fonsterkort_state;
 
-create policy "Alla kan skriva delad journal"
-  on fonsterkort_state for insert
-  with check (true);
+drop policy if exists "Inloggade kan läsa delad journal" on public.fonsterkort_state;
+create policy "Inloggade kan läsa delad journal"
+  on public.fonsterkort_state for select
+  using (auth.role() = 'authenticated');
 
-create policy "Alla kan uppdatera delad journal"
-  on fonsterkort_state for update
-  using (true);
+drop policy if exists "Inloggade kan skriva delad journal" on public.fonsterkort_state;
+create policy "Inloggade kan skriva delad journal"
+  on public.fonsterkort_state for insert
+  with check (auth.role() = 'authenticated');
 
--- Skapa startraden som appen läser/skriver till
-insert into fonsterkort_state (id, data)
+drop policy if exists "Inloggade kan uppdatera delad journal" on public.fonsterkort_state;
+create policy "Inloggade kan uppdatera delad journal"
+  on public.fonsterkort_state for update
+  using (auth.role() = 'authenticated');
+
+-- Startraden som appen läser och skriver till. Finns den redan ändras den inte.
+insert into public.fonsterkort_state (id, data)
 values ('shared', '{
   "properties": [],
   "tasks": [],
@@ -39,3 +50,5 @@ values ('shared', '{
   "invoiceBasis": []
 }'::jsonb)
 on conflict (id) do nothing;
+
+commit;

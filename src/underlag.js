@@ -146,7 +146,12 @@ export function createBillingActions(state, setState, actor, notify) {
     return order;
   };
 
+  // En order med underlag går inte att makulera, eftersom en del redan är fakturerad.
   const cancelOrder = (order, reason) => {
+    if (invoiceBasis.some((b) => b.orderId === order.id)) {
+      notify("Ärendet har ett underlag och kan inte makuleras");
+      return;
+    }
     setState({
       ...state,
       billableOrders: state.billableOrders.map((o) =>

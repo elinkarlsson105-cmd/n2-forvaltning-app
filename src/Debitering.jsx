@@ -42,32 +42,34 @@ export function Debitering({ state, scopedProps, billing, notify }) {
   const showPropertyTag = scopedProps.length > 1;
   const propName = (id) => state.properties.find((p) => p.id === id)?.name || "";
   const propAddress = (id) => state.properties.find((p) => p.id === id)?.address || "";
-  const orders = (state.billableOrders || []).filter((o) => ids.has(o.propertyId) && o.status === "Klar");
   const invoiceBasis = state.invoiceBasis || [];
   const propertyBasis = invoiceBasis.filter((b) => ids.has(b.propertyId));
   const hasBasis = (orderId) => invoiceBasis.some((b) => b.orderId === orderId);
+  // Klara ordrar, och alla med underlag även om de har öppnats igen.
+  const orders = (state.billableOrders || []).filter((o) => ids.has(o.propertyId) && (o.status === "Klar" || hasBasis(o.id)));
 
   const filteredOrders = filterOrders(orders, { type: filterType, category: filterCategory }).filter(
     (o) => filterProperty === "alla" || o.propertyId === filterProperty
   );
   const filteredOrderIds = new Set(filteredOrders.map((o) => o.id));
-  const toInvoice = filteredOrders.filter(
+  const klara = filteredOrders.filter((o) => o.status === "Klar" && !o.cancelled);
+  const toInvoice = klara.filter(
     (o) => billing.harAttFakturera(o.id)
   );
   const alreadyInvoiced = filteredOrders.filter((o) => hasBasis(o.id));
 
-  const totalUnbilled = filteredOrders.reduce((s, o) => s + billing.unbilledHours(o.id), 0);
-  const totalUnbilledAmount = filteredOrders.reduce(
+  const totalUnbilled = klara.reduce((s, o) => s + billing.unbilledHours(o.id), 0);
+  const totalUnbilledAmount = klara.reduce(
     (s, o) => s + billing.unbilledHoursAmount(o),
     0
   );
   // Inköp som ännu inte tagits med i något underlag (exkl. påslag) — en egen
   // faktor i debiteringen vid sidan av timmarna.
-  const totalUnbilledPurchase = filteredOrders.reduce((s, o) => s + billing.unbilledPurchaseCost(o.id), 0);
+  const totalUnbilledPurchase = klara.reduce((s, o) => s + billing.unbilledPurchaseCost(o.id), 0);
 
-  const totalUnbilledBil = filteredOrders.reduce((s, o) => s + billing.unbilledBilAmount(o.id), 0);
+  const totalUnbilledBil = klara.reduce((s, o) => s + billing.unbilledBilAmount(o.id), 0);
 
-  const totalUnbilledFixed = filteredOrders.reduce((s, o) => s + billing.unbilledFixedAmount(o.id), 0);
+  const totalUnbilledFixed = klara.reduce((s, o) => s + billing.unbilledFixedAmount(o.id), 0);
 
   const filteredBasis = propertyBasis.filter((b) => filteredOrderIds.has(b.orderId));
   const totalLogged = filteredBasis.reduce((s, b) => s + Number(b.loggedHours || 0), 0);
@@ -91,6 +93,9 @@ export function Debitering({ state, scopedProps, billing, notify }) {
     invoiceBasis.filter((b) => b.orderId === orderId).reduce((s, b) => s + Number(b.adjustedHours || 0), 0);
   const orderInvoicedPurchase = (orderId) =>
     invoiceBasis.filter((b) => b.orderId === orderId).reduce((s, b) => s + basisPurchaseAmount(b), 0);
+
+  const senasteUnderlag = (orderId) =>
+    invoiceBasis.filter((b) => b.orderId === orderId).reduce((d, b) => (b.createdAt > d ? b.createdAt : d), "");
 
   const openOrder = openOrderId ? orders.find((o) => o.id === openOrderId) : null;
 
@@ -134,7 +139,9 @@ export function Debitering({ state, scopedProps, billing, notify }) {
         onRemoveEntry={billing.removeTimeEntry}
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
         onRemovePurchase={billing.removePurchase}
-        onReopen={(reason) => billing.setOrderStatus(openOrder, "Pågår", reason)}
+        onReopen={openOrder.status === "Klar" ? (reason) => billing.setOrderStatus(openOrder, "Pågår", reason) : undefined}
+        attFakturera={billing.harAttFakturera(openOrder.id)}
+        onComplete={openOrder.status !== "Klar" ? () => billing.setOrderStatus(openOrder, "Klar") : undefined}
         onCreateBasis={(...args) => billing.createBasis(openOrder, ...args)}
         onUndoBasis={billing.undoBasis}
         onPrintBasis={(basis) => setPrintingBasis({ basis, order: openOrder, entries: billing.entriesFor(openOrder.id).filter((e) => (basis.entryIds || []).includes(e.id)) })}
@@ -235,7 +242,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
                 </div>
               )}
               <div style={S.statCard}>
-                <div style={S.statValue}>{filteredOrders.length}</div>
+                <div style={S.statValue}>{klara.length}</div>
                 <div style={S.statLabel}>Klarmarkerade ärenden</div>
               </div>
             </div>
@@ -306,7 +313,7 @@ export function Debitering({ state, scopedProps, billing, notify }) {
 
       <h3 style={{ ...S.panelTitle, marginTop: 20 }}>Klarmarkerade ärenden att fakturera</h3>
       {toInvoice.length === 0 ? (
-        <EmptyNote text={orders.length > 0 ? "Inga ärenden matchar filtret." : "Inga klarmarkerade ärenden, tidrader eller inköp väntar på fakturering just nu."} />
+        <EmptyNote text={filterActive ? "Inga ärenden matchar filtret." : "Inga klarmarkerade ärenden, tidrader eller inköp väntar på fakturering just nu."} />
       ) : (
         <div style={S.checklistStack}>
           {sortOrders(toInvoice, sortBy, (o) => ({
@@ -329,11 +336,11 @@ export function Debitering({ state, scopedProps, billing, notify }) {
 
       <h3 style={{ ...S.panelTitle, marginTop: 28 }}>Fakturerade ärenden</h3>
       {alreadyInvoiced.length === 0 ? (
-        <EmptyNote text={orders.length > 0 ? "Inga ärenden matchar filtret." : "Inga fakturerade ärenden ännu. Ärenden hamnar här så fort ett faktureringsunderlag skapats."} />
+        <EmptyNote text={filterActive ? "Inga ärenden matchar filtret." : "Inga fakturerade ärenden ännu. Ärenden hamnar här så fort ett faktureringsunderlag skapats."} />
       ) : (
         <div style={S.checklistStack}>
           {sortOrders(alreadyInvoiced, sortBy, (o) => ({
-            date: o.completedAt,
+            date: o.completedAt || senasteUnderlag(o.id),
             hours: orderInvoicedHours(o.id),
             amount: orderInvoicedAmount(o.id),
           })).map((o) => {
@@ -351,13 +358,18 @@ export function Debitering({ state, scopedProps, billing, notify }) {
                         {showPropertyTag && <span style={S.propertyTag}>{propName(o.propertyId)}</span>}
                       </div>
                       <div style={S.issueMeta}>
-                        Inkom {fmtDate(o.reportedDate)} · klarmarkerad {fmtDate(o.completedAt)}
+                        Inkom {fmtDate(o.reportedDate)}
+                        {o.completedAt ? ` · klarmarkerad ${fmtDate(o.completedAt)}` : ` · senaste underlag ${fmtDate(senasteUnderlag(o.id))}`}
                         {billing.unbilledHours(o.id) > 0 && harFaktureradTid(billing, o.id) && (
                           <> · <TidText billing={billing} orderId={o.id} /></>
                         )}
                       </div>
                     </div>
-                    {stillUnbilled ? (
+                    {o.cancelled || o.status !== "Klar" ? (
+                      <span style={{ ...S.statusPill, background: o.cancelled ? "#A62F1E" : "#96600A", color: "#FFFFFF", borderColor: o.cancelled ? "#A62F1E" : "#96600A", whiteSpace: "nowrap" }}>
+                        {o.cancelled ? "Makulerad" : "Återöppnad"}
+                      </span>
+                    ) : stillUnbilled ? (
                       <span style={{ ...S.statusPill, whiteSpace: "nowrap" }}>Delvis fakturerat</span>
                     ) : (
                       <span style={{ ...S.statusPill, background: "#2F6B47", color: "#FFFFFF", borderColor: "#2F6B47", whiteSpace: "nowrap" }}>

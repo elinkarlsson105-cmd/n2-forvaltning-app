@@ -197,6 +197,12 @@ export function OrderDetail({
         </div>
       )}
 
+      {allowInvoicing && !readOnly && order.status !== "Klar" && (
+        <div style={{ ...S.rowSub, marginBottom: 14 }}>
+          Ärendet är återöppnat. Markera det klar när du vill skapa ett nytt underlag.
+        </div>
+      )}
+
       {!allowInvoicing && !readOnly && order.status !== "Klar" && (
         <div style={{ ...S.rowSub, marginBottom: 14 }}>
           Tidredovisningen redigeras här. När ärendet är klarmarkerat och flyttat till Debitering
@@ -429,7 +435,7 @@ export function OrderDetail({
       {allowInvoicing && (
         <div style={{ ...S.sectionHead, marginTop: 24 }}>
           <h3 style={S.panelTitle}>Faktureringsunderlag</h3>
-          {(unbilledHours > 0 || unbilledPurchases.length > 0 || unbilledFixed > 0 || bilarAttFakturera > 0) && (
+          {order.status === "Klar" && (unbilledHours > 0 || unbilledPurchases.length > 0 || unbilledFixed > 0 || bilarAttFakturera > 0) && (
             <button style={showBasisForm ? S.secondaryBtnSmall : S.primaryBtnSmall} className="fk-btn" onClick={() => setShowBasisForm((s) => !s)}>
               {showBasisForm ? "Avbryt" : "Skapa underlag"}
             </button>
@@ -437,7 +443,7 @@ export function OrderDetail({
         </div>
       )}
 
-      {allowInvoicing && showBasisForm && (
+      {allowInvoicing && order.status === "Klar" && showBasisForm && (
         <BasisForm
           suggestedHours={unbilledHours}
           timRader={timRader}
@@ -497,7 +503,14 @@ export function OrderDetail({
         </div>
       )}
 
-      {onCancel && (
+      {onCancel && hasExistingBasis && (
+        <div style={{ ...S.dangerZone, ...S.rowSub }}>
+          Ärendet har ett faktureringsunderlag och kan inte makuleras. Ångra underlaget under Debitering först,
+          eller markera ärendet klar.
+        </div>
+      )}
+
+      {onCancel && !hasExistingBasis && (
         <div style={S.dangerZone}>
           {showCancelPanel ? (
             <div style={S.cancelPanel}>

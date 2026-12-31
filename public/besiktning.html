@@ -280,7 +280,8 @@ dialog.signera[open]{position:fixed;inset:0;width:100vw;height:100dvh;max-width:
 .sorter span{display:inline-block;min-width:24px;margin-left:6px;padding:1px 7px;border-radius:12px;background:rgba(236,208,138,.16);font-size:13px;text-align:center}
 .sortrad{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px 24px}
 .sortrad p{margin:10px 0 0}
-.sokrad{margin-top:24px;max-width:480px}
+.sokrad{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin-top:24px;max-width:760px}
+.sokrad:empty{display:none}
 #listor{margin-top:32px}
 #listor .grupp h2{font-size:22px}
 #listor .grupp h2::after{display:none}
@@ -1660,25 +1661,29 @@ const SORTER = {
   avflyttning: { id: "ny", flik: "Överlåtelse", text: "En lägenhet inför försäljning, på uppdrag av föreningen.", knapp: "Ny överlåtelsetillsyn", metod: "#metod" },
   overgripande: { id: "nyovr", flik: "Övergripande", text: "Hela fastigheten, en gång per år tillsammans med styrelsen.", knapp: "Ny övergripande tillsyn", metod: "#metod-overgripande" },
 };
-let sok = "", sort = "avflyttning", klaraOppen = false;
+let sok = "", sort = "avflyttning", forening = "", klaraOppen = false;
 const ritaLista = async () => {
   const alla = (await Lagring.lista()).map(uppdateraMall).sort((a, b) => b.andrad - a.andrad);
+  const namnPa = b => b.u.forening?.trim() || "", foreningar = [...new Set(alla.map(namnPa).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
+  if (!foreningar.includes(forening)) forening = "";
+  const iForening = b => !forening || namnPa(b) === forening;
   const visa = () => {
-    const q = sok.toLowerCase(), traff = alla.filter(b => !q || Object.values(b.u).join(" ").toLowerCase().includes(q)), t = traff.filter(b => b.typ === sort);
+    const q = sok.toLowerCase(), traff = alla.filter(b => iForening(b) && (!q || Object.values(b.u).join(" ").toLowerCase().includes(q))), t = traff.filter(b => b.typ === sort);
     const p = t.filter(b => b.status !== "klar"), klara = t.filter(b => b.status === "klar"), f = klara.filter(b => arbetsgang(b).some(x => !x.ok)), k = klara.filter(b => !f.includes(b));
     const andra = Object.keys(SORTER).find(x => x !== sort), dar = traff.length - t.length;
     const grupp = (namn, l) => l.length ? `<section class="grupp"><h2>${namn}</h2><div class="lista">${l.map(kortHtml).join("")}</div></section>` : "";
     $("#listor").innerHTML = t.length ? grupp("Pågående", p) + grupp("Protokollet är klart, något återstår", f) + (k.length ? `<details class="grupp avslutade"${klaraOppen || q || !(p.length + f.length) ? " open" : ""}><summary><h2>Avslutade (${k.length})</h2></summary><div class="lista">${k.map(kortHtml).join("")}</div></details>` : "")
-      : `<div class="tom">${q ? "Ingen tillsyn här matchar sökningen." : "Här samlas dina tillsyner av den här sorten."}${q && dar ? ` <button class="lank" data-sort="${andra}">Visa ${dar} ${dar === 1 ? "träff" : "träffar"} under ${SORTER[andra].flik}</button>` : ""}</div>`;
+      : `<div class="tom">${q ? "Ingen tillsyn här matchar sökningen." : forening ? `Ingen tillsyn av den här sorten för ${esc(forening)}.` : "Här samlas dina tillsyner av den här sorten."}${q && dar ? ` <button class="lank" data-sort="${andra}">Visa ${dar} ${dar === 1 ? "träff" : "träffar"} under ${SORTER[andra].flik}</button>` : ""}</div>`;
     $(".avslutade")?.addEventListener("toggle", e => { if (!q) klaraOppen = e.target.open; });
     for (const e of vy.querySelectorAll("#listor [data-sort]")) e.onclick = () => bytSort(e.dataset.sort);
   };
   const bytSort = k => { sort = k; rita(); $(`.sorter [data-sort="${k}"]`).focus({ preventScroll: true }); };
   const rita = () => {
-    const s = SORTER[sort], antal = k => alla.filter(b => b.typ === k).length;
+    const s = SORTER[sort], antal = k => alla.filter(b => b.typ === k && iForening(b)).length;
     vy.innerHTML = `<section class="hero start"><div><h1>Tillsyner</h1><nav class="sorter" aria-label="Sort av tillsyn">${Object.entries(SORTER).map(([k, x]) => `<button data-sort="${k}"${k === sort ? ' aria-current="true"' : ""}>${x.flik}${antal(k) ? ` <span>${antal(k)}</span>` : ""}</button>`).join("")}</nav></div></section>
       <div class="sida"><div class="sortrad"><div><h2>${esc(MALLAR[sort].namn)}</h2><p class="dampad">${s.text}</p></div><button class="btn guld" id="${s.id}" data-ny="${sort}">${s.knapp}</button></div>
-      ${alla.length > 3 ? `<label class="f sokrad">Sök förening, adress eller namn<input id="sok" type="search" value="${esc(sok)}"></label>` : ""}<div id="listor"></div><p class="metodrad">${metodLank(s.metod, false, "Så går tillsynen till")}</p></div>`;
+      <div class="sokrad">${foreningar.length > 1 ? `<label class="f">Förening<select id="valdForening"><option value="">Alla föreningar</option>${foreningar.map(n => `<option${n === forening ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}${alla.length > 3 ? `<label class="f">Sök adress, lägenhet eller namn<input id="sok" type="search" value="${esc(sok)}"></label>` : ""}</div><div id="listor"></div><p class="metodrad">${metodLank(s.metod, false, "Så går tillsynen till")}</p></div>`;
+    $("#valdForening")?.addEventListener("change", e => { forening = e.target.value; rita(); $("#valdForening").focus({ preventScroll: true }); });
     for (const e of vy.querySelectorAll(".sorter [data-sort]")) e.onclick = () => bytSort(e.dataset.sort);
     visa();
     $("#sok")?.addEventListener("input", e => { sok = e.target.value; visa(); });
@@ -1756,7 +1761,6 @@ const arbetsgang = b => {
     ...(fel ? [{ k: "foljt", n: `Styrelsen har beslutat om ${fel === 1 ? "åtgärden" : "åtgärderna"}`, gor: "Invänta styrelsens beslut om åtgärder", ok: m.foljt }] : []),
   ];
   return [
-    { k: "bestalld", n: "Styrelsen har beställt tillsynen", gor: "Invänta styrelsens beställning", ok: m.bestalld },
     { k: "begard", n: "Säljaren har fått mejl om tid och underlag", gor: "Mejla säljaren om tid och underlag", ok: m.begard, till: "uppgifter" },
     { k: "tid", n: "Säljaren har bekräftat tiden", gor: "Invänta att säljaren bekräftar tiden", ok: m.tid },
     { n: "Lägenheten är kontrollerad", gor: "Gör kontrollen i lägenheten", ok: r.alla > 0 && !r.saknas, info: `${r.alla - r.saknas} av ${r.alla} punkter`, till: "kontroll" },

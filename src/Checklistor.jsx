@@ -236,23 +236,57 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
     });
   };
 
-  // Bekräfta att ronderingen är gjord för perioden (loggas).
-  const confirmRun = (run) => {
+  // Listor som räknas i dagar bekräftas med dagen då kontrollen gjordes, eftersom nästa
+  // gång räknas därifrån. { id, dag } = datumet som är ifyllt för en öppen period.
+  const [gjordDag, setGjordDag] = useState({ id: null, dag: "" });
+  const dagFor = (run, gi) => {
+    if (gjordDag.id === run.id) return gjordDag.dag;
+    if ((run.logg || []).length > 0) return run.date;
+    return run.period === periodKey(new Date(), gi) ? todayISO() : "";
+  };
+  const dagFel = (run, gi, dag) => {
+    if (!dag || dag < "2000-01-01") return "Välj dagen då kontrollen gjordes.";
+    if (dag > todayISO()) return "Dagen har inte varit än.";
+    const annan = runFor(run.templateId, periodKey(dag, gi), gi);
+    if (annan?.done && annan.id !== run.id)
+      return `${periodLabel(periodKey(dag, gi), gi)} är redan bekräftad. Öppna den rutan om den ska ändras.`;
+    return "";
+  };
+
+  // Bekräfta att ronderingen är gjord för perioden (loggas). Med dag hamnar kontrollen
+  // på perioden som dagen ligger i.
+  const confirmRun = (run, gi, dag) => {
+    const idag = todayISO();
+    const period = dag ? periodKey(dag, gi) : run.period;
     setState({
       ...state,
-      checklistRuns: state.checklistRuns.map((r) =>
-        r.id === run.id
-          ? {
-              ...r,
-              done: true,
-              date: todayISO(),
-              doneBy: actor || "Okänd",
-              logg: [...(r.logg || []), { datum: todayISO(), av: actor || "Okänd", handelse: "Bekräftad" }],
-            }
-          : r
-      ),
+      checklistRuns: state.checklistRuns
+        // En påbörjad men obekräftad kontroll i samma period ersätts.
+        .filter((r) => !dag || r.id === run.id || r.templateId !== run.templateId || r.done || (r.period || periodKey(r.date, gi)) !== period)
+        .map((r) =>
+          r.id === run.id
+            ? {
+                ...r,
+                period,
+                done: true,
+                date: dag || idag,
+                bekraftad: idag,
+                doneBy: actor || "Okänd",
+                logg: [
+                  ...(r.logg || []),
+                  {
+                    datum: idag,
+                    av: actor || "Okänd",
+                    handelse: "Bekräftad",
+                    ...(dag && dag !== idag ? { kommentar: `gjord ${fmtDateFull(dag)}` } : {}),
+                  },
+                ],
+              }
+            : r
+        ),
     });
-    notify("Perioden bekräftad");
+    setGjordDag({ id: null, dag: "" });
+    notify(dag ? "Kontrollen bekräftad" : "Perioden bekräftad");
     setActive(null);
   };
 
@@ -647,6 +681,27 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
                         </label>
                       );
                     })}
+                    {dep && !activeRun.done && (() => {
+                      const dag = dagFor(activeRun, gi);
+                      const fel = dagFel(activeRun, gi, dag);
+                      const hamnar = !fel && periodKey(dag, gi) !== (activeRun.period || active.period);
+                      return (
+                        <label style={{ ...S.label, marginTop: 10, maxWidth: 260 }}>
+                          Dagen då kontrollen gjordes
+                          <input
+                            className="fk-input"
+                            style={S.input}
+                            type="date"
+                            max={todayISO()}
+                            value={dag}
+                            onChange={(e) => setGjordDag({ id: activeRun.id, dag: e.target.value })}
+                          />
+                          <span style={{ ...S.hint, ...(fel ? { color: "#7D2417" } : {}) }}>
+                            {fel || `${hamnar ? `Sparas på ${periodLabel(periodKey(dag, gi), gi)}. ` : ""}Nästa gång räknas från den här dagen.`}
+                          </span>
+                        </label>
+                      );
+                    })()}
                     <div style={S.runFooter}>
                       <span style={S.rowSub}>
                         {activeRun.checkedItemIds.length}/{tmpl.items.length} avbockade{activeRun.done ? ` · ${activeRun.doneBy}` : ""}
@@ -656,7 +711,7 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
                           tomBekraftelse === activeRun.id && activeRun.checkedItemIds.length === 0 ? (
                             <>
                               <span style={{ ...S.rowSub, alignSelf: "center", color: "#7D2417" }}>Inget är avbockat. Bekräfta ändå?</span>
-                              <button style={S.primaryBtnSmall} className="fk-btn" onClick={() => { setTomBekraftelse(null); confirmRun(activeRun); }}>
+                              <button style={S.primaryBtnSmall} className="fk-btn" disabled={dep && !!dagFel(activeRun, gi, dagFor(activeRun, gi))} onClick={() => { setTomBekraftelse(null); confirmRun(activeRun, gi, dep ? dagFor(activeRun, gi) : null); }}>
                                 Ja, bekräfta
                               </button>
                               <button style={S.secondaryBtnSmall} className="fk-btn" onClick={() => setTomBekraftelse(null)}>
@@ -665,12 +720,13 @@ export function Checklistor({ state, setState, scopedProps, actor, notify }) {
                             </>
                           ) : (
                             <button
-                              style={S.primaryBtnSmall}
+                              style={{ ...S.primaryBtnSmall, ...(dep && dagFel(activeRun, gi, dagFor(activeRun, gi)) ? { opacity: 0.5 } : {}) }}
                               className="fk-btn"
+                              disabled={dep && !!dagFel(activeRun, gi, dagFor(activeRun, gi))}
                               onClick={() =>
                                 tmpl.items.length > 0 && activeRun.checkedItemIds.length === 0
                                   ? setTomBekraftelse(activeRun.id)
-                                  : confirmRun(activeRun)
+                                  : confirmRun(activeRun, gi, dep ? dagFor(activeRun, gi) : null)
                               }
                             >
                               {dep ? "Bekräfta kontroll" : "Bekräfta perioden"}

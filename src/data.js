@@ -110,7 +110,11 @@ export const raknasFran = (state, propertyId) => {
   if (start) return start;
   const orgId = state.properties.find((p) => p.id === propertyId)?.orgId;
   const ids = new Set(state.properties.filter((p) => p.id === propertyId || (orgId && p.orgId === orgId)).map((p) => p.id));
-  return state.checklistRuns.reduce((a, r) => (r.done && r.date && ids.has(r.propertyId) && r.date < a ? r.date : a), todayISO());
+  // En kontroll kan ha gjorts tidigare än den fördes in, och då räknas dagen den fördes in.
+  return state.checklistRuns.reduce((a, r) => {
+    const dag = r.bekraftad || r.date;
+    return r.done && dag && ids.has(r.propertyId) && dag < a ? dag : a;
+  }, todayISO());
 };
 
 // Föreningens uppvärmda area: summan av fastigheternas Atemp, om du inte angett

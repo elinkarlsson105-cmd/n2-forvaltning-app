@@ -66,10 +66,9 @@ export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, n
           <a {...link(DRIFT_PATH)} aria-label="Driftrapport, till listan" style={{ display: "flex" }}>
             <img src="/n2-logo-full-white.png" alt="N2" style={S.headerLogo} />
           </a>
-          {org && <span className="fk-del-namn">Driftrapport</span>}
+          <div style={S.subtitle}>Driftrapport</div>
           <div style={S.subtitle}>{savedText(saving, lastSavedAt, "")}</div>
         </div>
-        {org && <span className="fk-del-namn fk-del-rad" aria-hidden="true">Driftrapport</span>}
         <nav style={S.ownNav}>
           <a {...link(n2Adress)} style={S.ownNavLink}>N2-appen</a>
           <button type="button" onClick={loggaUt} style={S.logoutBtn} className="fk-btn">
@@ -78,11 +77,28 @@ export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, n
         </nav>
       </header>
 
-      <section style={{ ...S.ownHero, ...(org ? { paddingBottom: 0 } : {}) }}>
-        {org && <a {...link(DRIFT_PATH)} style={S.ownBack}>← Alla föreningar</a>}
-        <h1 style={S.ownHeroTitle}>{org ? org.name : "Driftrapport"}</h1>
-        {!org && <p style={S.ownHeroText}>Välj förening för att registrera avläsningar, följa förbrukningen och skicka rapporten.</p>}
-        {org && (
+      {org && (
+        <section style={S.ownHero}>
+          <h1 className="fk-sr">{org.name}</h1>
+          <div style={S.ownVal}>
+            <label htmlFor="drift-forening" style={S.ownValLabel}>Förening</label>
+            <select
+              id="drift-forening"
+              className="fk-input"
+              value={org.id}
+              onChange={(e) => {
+                const till = e.target.value;
+                if (harHalvskrivet(document) && !window.confirm("Du har något som inte är sparat. Det försvinner om du byter förening. Vill du byta ändå?")) return;
+                goTo(till ? `${DRIFT_PATH}/${till}${tab ? `/${tab}` : ""}` : DRIFT_PATH);
+              }}
+              style={S.ownValSelect}
+            >
+              <option value="">Alla föreningar</option>
+              {organizations.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          </div>
           <nav ref={tabsRef} style={S.ownTabs} aria-label="Delar">
             {DRIFT_TABS.map((t) => (
               <a
@@ -95,10 +111,16 @@ export function DriftrapportDel({ state, setState, sub, goTo, n2Adress, actor, n
               </a>
             ))}
           </nav>
-        )}
-      </section>
+        </section>
+      )}
 
       <main style={S.main} className="fk-scroll">
+        {!org && (
+          <div style={{ marginBottom: 22 }}>
+            <h1 style={S.h2}>Välj förening</h1>
+            <p style={S.ownHeroText}>Registrera avläsningar, följ förbrukningen och skicka rapporten.</p>
+          </div>
+        )}
         {org ? (
           // Flikarna med formulär finns kvar när man byter flik, så att inget halvskrivet försvinner.
           <React.Fragment key={org.id}>

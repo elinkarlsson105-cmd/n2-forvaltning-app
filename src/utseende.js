@@ -21,13 +21,6 @@ export const GLOBAL_CSS = `${FONT_IMPORT}
              tokiga sida vid sida eftersom iOS ritar datumfältet brett. */
           .fk-form-row, .fk-guide-fact { grid-template-columns: 1fr !important; }
         }
-        /* Namnet på delen man är i. Visas inte på startsidan, som redan har det som rubrik. Bredvid loggan på bred skärm, på egen rad i mobilen. */
-        .fk-del-namn { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 25px; font-weight: 600; line-height: 1; color: #F6F1E6; border-left: 1px solid rgba(201, 160, 70, 0.55); padding: 8px 0 10px 16px; margin-left: 4px; white-space: nowrap; }
-        .fk-del-rad { display: none; }
-        @media (max-width: 640px) {
-          .fk-del-namn { display: none; }
-          .fk-del-rad { display: block; order: 3; flex-basis: 100%; margin: 0; padding: 10px 0 0; border-left: 0; border-top: 1px solid rgba(201, 160, 70, 0.28); font-size: 21px; }
-        }
         .fk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         @media print {
           body * { visibility: hidden; }
@@ -300,17 +293,18 @@ export const S = {
 
   // Driftrapport som egen del av appen, i samma stil som Tillsyner.
   ownNav: { display: "flex", alignItems: "center", gap: 10 },
-  ownNavLink: { display: "inline-flex", alignItems: "center", minHeight: 40, padding: "8px 12px", color: "#E3C272", fontSize: 14, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" },
-  ownHero: { background: "linear-gradient(180deg, #0D0C0A, #1B1712)", color: "#CFC5B3", padding: "24px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 30px" },
-  ownHeroTitle: { fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "clamp(32px, 6vw, 48px)", fontWeight: 600, lineHeight: 1.12, margin: 0, color: "#ECD08A" },
-  ownHeroText: { margin: "8px 0 0", fontSize: 15, maxWidth: "52ch" },
+  ownNavLink: { display: "inline-flex", alignItems: "center", minHeight: 40, padding: "8px 12px", color: "#E3C272", fontSize: 14, textDecoration: "none", whiteSpace: "nowrap" },
+  ownHero: { background: "linear-gradient(180deg, #0D0C0A, #1B1712)", color: "#CFC5B3", padding: "10px max(16px, 2.5vw, calc((100% - 1600px) / 2)) 0" },
+  ownVal: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 12px", padding: "8px 0 0" },
+  ownValLabel: { fontSize: 14, color: "#CFC5B3" },
+  ownValSelect: { background: "#1B1712", color: "#F6F1E6", border: "1px solid #C9A046", borderRadius: 4, padding: "10px 12px", fontSize: 16, minHeight: 48, flex: "0 1 420px", minWidth: "min(100%, 240px)" },
+  ownHeroText: { margin: "10px 0 0", color: "#5D564B", fontSize: 15, maxWidth: "52ch" },
   ownTabs: { display: "flex", gap: 4, marginTop: 14, overflowX: "auto" },
   guideList: { listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 },
   guideStep: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16, background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20 },
   guideNr: { alignSelf: "flex-start", width: 34, height: 34, flexShrink: 0, borderRadius: "50%", border: "1px solid #C9A046", display: "grid", placeItems: "center", fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: 20, fontWeight: 600 },
   guideFact: { display: "grid", gridTemplateColumns: "200px minmax(0, 1fr)", gap: "4px 20px", padding: "12px 0", borderTop: "1px solid #DDD2BD", fontSize: 15 },
   ownTab: { display: "inline-flex", alignItems: "center", textDecoration: "none", padding: "12px 14px" },
-  ownBack: { display: "inline-flex", alignItems: "center", minHeight: 40, color: "#E3C272", fontSize: 14, fontWeight: 600, textDecoration: "none" },
   ownGrid: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 310px), 1fr))", gap: 14 },
   ownCard: { display: "block", background: "#FFFCF6", border: "1px solid #DDD2BD", borderRadius: 6, padding: 20, color: "#1C1915", textDecoration: "none", boxShadow: "inset 0 2px 0 #C9A046" },
   ownCardRow: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 14, fontSize: 14 },

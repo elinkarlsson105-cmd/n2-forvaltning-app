@@ -112,6 +112,8 @@ export function ArendeQueue({ type, title, newLabel, titleFieldLabel, titlePlace
         onRemoveEntry={billing.removeTimeEntry}
         onAddPurchase={(payload) => billing.addPurchase(openOrder, payload)}
         onRemovePurchase={billing.removePurchase}
+        allProperties={state.properties}
+        onUpdateOrder={canStillEdit ? (uppgifter) => billing.updateOrder(openOrder, uppgifter) : undefined}
         attFakturera={billing.harAttFakturera(openOrder.id)}
         onComplete={
           canStillEdit

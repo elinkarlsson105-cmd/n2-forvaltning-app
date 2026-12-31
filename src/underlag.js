@@ -158,6 +158,38 @@ export function createBillingActions(state, setState, actor, notify) {
     notify(`${order.title} makulerad`);
   };
 
+  // Rättar rubrik, beskrivning, kategori och förening på en order som pågår. Finns det
+  // ett underlag ändras inte kategori och förening. Det gamla sparas i orderns logg.
+  const updateOrder = (order, uppgifter) => {
+    if (order.cancelled || order.status === "Klar") {
+      notify("Ärendet är låst och kan inte ändras");
+      return;
+    }
+    const harUnderlag = invoiceBasis.some((b) => b.orderId === order.id);
+    const { title, description, priceCategory, propertyId } = uppgifter;
+    const nya = { title, description, ...(harUnderlag ? {} : { priceCategory, propertyId }) };
+    const namn = (id) => state.properties.find((p) => p.id === id)?.name || "okänd";
+    const andrat = [];
+    if (title !== order.title) andrat.push(`rubriken var "${order.title}"`);
+    if (nya.priceCategory && nya.priceCategory !== order.priceCategory) andrat.push(`kategori ${order.priceCategory} till ${nya.priceCategory}`);
+    if (nya.propertyId && nya.propertyId !== order.propertyId) andrat.push(`förening ${namn(order.propertyId)} till ${namn(nya.propertyId)}`);
+    if (description !== (order.description || ""))
+      andrat.push(order.description ? `beskrivningen var "${order.description}"` : "beskrivning tillagd");
+    if (andrat.length === 0) return;
+    const entry = { datum: todayISO(), av: actor || "Okänd", handelse: "Uppgifter ändrade", kommentar: andrat.join(", ") };
+    setState({
+      ...state,
+      billableOrders: state.billableOrders.map((o) =>
+        o.id === order.id ? { ...o, ...nya, logg: [...(o.logg || []), entry] } : o
+      ),
+    });
+    notify(
+      nya.propertyId && nya.propertyId !== order.propertyId
+        ? `Uppgifter ändrade, ärendet ligger nu på ${namn(nya.propertyId)}`
+        : "Uppgifter ändrade"
+    );
+  };
+
   const setOrderStatus = (order, status, reason) => {
     const now = todayISO();
     const entry =
@@ -408,6 +440,7 @@ export function createBillingActions(state, setState, actor, notify) {
     billRateFor,
     addOrder,
     cancelOrder,
+    updateOrder,
     setOrderStatus,
     updateBillCount,
     addTimeEntry,

@@ -12,6 +12,7 @@ import {
   ofaktureradOrderbil,
 } from "./underlag.js";
 import { S } from "./utseende.js";
+import { OrderUppgifter } from "./OrderUppgifter.jsx";
 import { MarkeraKlar } from "./MarkeraKlar.jsx";
 import { EmptyNote, TaBortKnapp } from "./gemensamt.jsx";
 import { KallaRad } from "./ArendeQueue.jsx";
@@ -42,6 +43,8 @@ export function OrderDetail({
   onRemoveEntry,
   onAddPurchase,
   onRemovePurchase,
+  onUpdateOrder,
+  allProperties = [],
   onComplete,
   attFakturera,
   onReopen,
@@ -60,6 +63,7 @@ export function OrderDetail({
   const [showBasisForm, setShowBasisForm] = useState(false);
   const [confirmingReopen, setConfirmingReopen] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
+  const [andrarUppgifter, setAndrarUppgifter] = useState(false);
   const [showCancelPanel, setShowCancelPanel] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   // Bilar i sparade underlag är låsta. Nya bilar, t.ex. vid återbesök, räknas för sig.
@@ -111,6 +115,9 @@ export function OrderDetail({
           )}
           {order.description && <div style={{ ...S.rowSub, marginTop: 4 }}>{order.description}</div>}
           {order.type === "felanmalan" && <KallaRad order={order} />}
+          {onUpdateOrder && !andrarUppgifter && (
+            <button type="button" style={{ ...S.linkBtn, marginTop: 6 }} onClick={() => setAndrarUppgifter(true)}>Ändra uppgifter</button>
+          )}
         </div>
         {!readOnly && onComplete && (
           <MarkeraKlar attFakturera={attFakturera} harUnderlag={hasExistingBasis} onConfirm={onComplete} />
@@ -121,6 +128,19 @@ export function OrderDetail({
           </button>
         )}
       </div>
+
+      {onUpdateOrder && andrarUppgifter && (
+        <OrderUppgifter
+          order={order}
+          properties={allProperties}
+          harUnderlag={hasExistingBasis}
+          onSubmit={(uppgifter) => {
+            onUpdateOrder(uppgifter);
+            setAndrarUppgifter(false);
+          }}
+          onCancel={() => setAndrarUppgifter(false)}
+        />
+      )}
 
       {readOnly && (
         <div style={{ ...S.checklistCardCancelled, marginBottom: 18 }}>
